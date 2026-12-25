@@ -19,16 +19,25 @@ def choose_line(cart, target):
     return lines[0] if len(lines) == 1 else None
 
 
-def suggestions(data):
-    choices = []
-    seen = set()
-    for group in data["restaurants"]:
-        for item in group["dishes"]:
-            if item["name"] in seen:
-                continue
-            seen.add(item["name"])
-            choices.append({**item, "restaurant": group["name"], "cuisine": group["cuisine"]})
-    return sorted(choices, key=lambda d: (-d["rating"], d["eta_minutes"], d["price"]))[:3]
+def suggestions(data, text):
+    choices = [
+        {**item, "restaurant": group["name"], "cuisine": group["cuisine"]}
+        for group in data["restaurants"]
+        for item in group["dishes"]
+    ]
+
+    def priority(d):
+        preference = 0
+        if "light" in text.lower():
+            preference = int(d["cuisine"] != "Healthy")
+        elif any(t in text.lower() for t in ("lunch", "dinner")):
+            preference = int(d["cuisine"] == "Desserts")
+        return (preference, -d["rating"], d["eta_minutes"], d["price"], d["id"])
+
+    unique = {}
+    for dish in sorted(choices, key=priority):
+        unique.setdefault(dish["name"], dish)
+    return list(unique.values())[:3]
 
 
 class Genie:
@@ -68,8 +77,14 @@ class Genie:
     async def turn(self, text):
         plan = interpret(text)
         old = self.state.pop("confirmation", None)
+        proposal = self.state.pop("proposal", None)
         act = plan.action
         if act == "yes":
+            if proposal and not old:
+                cart = await self.tool("view_cart")
+                if cart["version"] != proposal["version"]:
+                    return message("clarify", "Your cart changed. What should I look for now?")
+                return await self.search("", proposal["filters"], False, proposal.get("replace"))
             if not old:
                 return message(
                     "clarify", "There’s no current preview. Would you like to review your cart?"
@@ -186,7 +201,7 @@ class Genie:
 
     async def search(self, text, q, auto, replace=None):
         self.state.pop("offer", None)
-        if model.configured() and replace is None:
+        if text and model.configured() and replace is None:
             try:
                 data, q, self.usage = await model.discover(text, q, self.tool)
             except Exception:  # noqa: BLE001 - fall back to deterministic, read-only search
@@ -194,7 +209,7 @@ class Genie:
                 data = await self.tool("search_restaurants", **q)
         else:
             data = await self.tool("search_restaurants", **q)
-        picks = suggestions(data)
+        picks = suggestions(data, text)
         if not picks:
             reason = data["reason"]
             if reason == "unavailable":
@@ -207,6 +222,27 @@ class Genie:
                     "blocked",
                     "No matching dish fits your diet and listed allergen exclusions. Would you like a different cuisine?",
                 )
+            for limit, field, unit in (
+                ("max_price", "line_total", "rupees"),
+                ("max_eta_minutes", "eta_minutes", "minutes"),
+                ("max_prep_minutes", "prep_minutes", "minutes of prep"),
+            ):
+                if q.get(limit) is None:
+                    continue
+                relaxed = {**q, limit: None, "per_restaurant": 25}
+                wider = await self.tool("search_restaurants", **relaxed)
+                candidates = [item for group in wider["restaurants"] for item in group["dishes"]]
+                if candidates:
+                    nearest = min(candidates, key=lambda x: x[field])
+                    self.state["proposal"] = {
+                        "filters": {**q, limit: nearest[field]},
+                        "version": self.cart["version"],
+                        "replace": replace,
+                    }
+                    return message(
+                        "blocked",
+                        f"The closest match is {nearest['name']} ({nearest['id']}). Can you allow {nearest[field]} {unit} instead of {q[limit]}?",
+                    )
             return message(
                 "blocked",
                 "Nothing matches those limits ("
@@ -220,6 +256,18 @@ class Genie:
             "version": self.cart["version"],
         }
         self.state["offer"] = offer
+        if q.get("restaurant_id") and q.get("query") and not replace:
+            menu = await self.tool("get_menu", restaurant_id=q["restaurant_id"])
+            exact = {d["id"] for d in menu["dishes"] if d["name"].lower() == q["query"].lower()}
+            if exact and not any(d["id"] in exact for d in picks):
+                return message(
+                    "offer",
+                    "The exact menu listing doesn’t fit. Would you like one of these variants instead?",
+                    choices=picks,
+                    quantity=q.get("quantity", 1),
+                )
+            if exact:
+                picks.sort(key=lambda d: d["id"] not in exact)
         if auto and not replace:
             return await self.add(picks[0]["id"], offer)
         return message(

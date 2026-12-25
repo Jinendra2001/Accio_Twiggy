@@ -166,7 +166,7 @@ def interpret(raw: str) -> Plan:
         q["max_price"] = int(hindi[1])
     eta = re.search(r"(\d+)\s*(?:min|minute)", text)
     if eta:
-        q["max_eta_minutes"] = int(eta[1])
+        q["max_prep_minutes" if "prep" in text else "max_eta_minutes"] = int(eta[1])
     restaurant = re.search(r"\br\d{3}\b", text)
     named = re.search(r"(?:\bfrom\s+|^)([a-z]+ [a-z]+ \d{1,3})\b", text)
     if restaurant:
@@ -180,8 +180,7 @@ def interpret(raw: str) -> Plan:
         if word in text:
             q["cuisine"] = cuisine
             break
-    if "light" in text and not q.get("cuisine"):
-        q["cuisine"] = "Healthy"
+
     # Exclusions are restrictions, never search terms.
     subject = re.split(r"[,;]|\b(?:without|no|allergic to|avoid|excluding)\b", text)[0]
     if food(subject):

@@ -72,3 +72,20 @@ def test_guarded_edits(db, chat):
     assert call(uid, "view_cart").items[0].quantity == 1
     assert send("don't cancel my order")["kind"] == "clarify"
     assert count(db, uid) == 0
+
+
+def test_exact_and_relaxed_search(db, chat):
+    uid, send = chat
+    from backend.auth import Profile, save_profile
+
+    save_profile(Profile(city="Bengaluru", diet="veg"), uid)
+    result = send("Order two Schezwan Fried Rice from R019 within ₹500, 20 minutes prep")
+    assert result["kind"] == "offer" and "variants" in result["text"]
+    assert [d["id"] for d in result["choices"]] == ["D0459"]
+    assert not call(uid, "view_cart").items
+    limited = send("Order two Schezwan Fried Rice from R019 within ₹400")
+    assert limited["kind"] == "blocked" and "456 rupees" in limited["text"]
+    assert not call(uid, "view_cart").items
+
+    assert send("yes")["kind"] == "offer"
+    assert count(db, uid) == 0 and not call(uid, "view_cart").items
