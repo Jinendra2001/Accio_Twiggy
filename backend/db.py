@@ -13,7 +13,7 @@ from sqlalchemy import (
     Table,
     create_engine,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 load_dotenv()
 
@@ -69,4 +69,14 @@ dishes = Table(
     CheckConstraint(
         "price>0 AND prep_minutes>0 AND spice_level BETWEEN 0 AND 5", name="valid_dish"
     ),
+)
+
+users = Table(
+    "users",
+    metadata,
+    col("id", String, primary_key=True),
+    Column("username", String, unique=True),
+    Column("password_hash", String),
+    col("profile", JSONB),
+    col("version", Integer, server_default="0"),
 )
