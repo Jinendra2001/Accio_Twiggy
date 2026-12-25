@@ -1,0 +1,1 @@
+Run alembic upgrade head with DATABASE_URL set for the intended PostgreSQL database.
