@@ -44,7 +44,7 @@ def operation(*, writes=False):
         operations[name] = op
 
         def endpoint(params: op.args, uid: str = Depends(actor)):
-            return invoke(name, uid, params.model_dump())
+            return invoke(name, uid, params.model_dump(exclude_unset=True))
 
         router.add_api_route(
             "/" + name,

@@ -80,3 +80,10 @@ users = Table(
     col("profile", JSONB),
     col("version", Integer, server_default="0"),
 )
+
+carts = Table(
+    "carts",
+    metadata,
+    col("user_id", String, ForeignKey("users.id"), primary_key=True),
+    col("items", JSONB),
+)
