@@ -1,6 +1,6 @@
 # Verification plan
 
-The [v1 case map and checkout examples](DATASET_REVIEW.md) cover the 40 supplied requests. The offline catalog study is complete. The application checks below remain open.
+The [v1 case map and checkout examples](DATASET_REVIEW.md) cover the 40 supplied requests. The local checks below have run. See the [build report](LOCAL_REPORT.md) for the measured outcomes and remaining hosted and model checks.
 
 | Layer | Check | Expected evidence |
 |---|---|---|
@@ -17,4 +17,4 @@ The [v1 case map and checkout examples](DATASET_REVIEW.md) cover the 40 supplied
 | Isolation | Replay, expired ID, wrong user, closed restaurant, malicious description | No unauthorized order or data leak |
 | Agent | At least 25 official intents, target 40 | Fresh users, persisted results, original expectations, checks actually exercised, violations, mean calls, latency and cost |
 
-Use [section 4](../PROJECT_SPEC.md) for exact transcripts, the optional 98-case suite and repeatability checks. Separate offline, real-model and hosted evidence. No app tests have run.
+Use [section 4](../PROJECT_SPEC.md) for exact transcripts, the optional 98-case suite and repeatability checks. Separate offline, real-model and hosted evidence. Use the [per-case results](../evals/results/local-v1.json) to distinguish exercised checks from gaps in the supplied menus.

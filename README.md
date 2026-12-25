@@ -1,27 +1,121 @@
 # Twiggy Genie
 
-India AI Open 2026 · AI Engineer Build · Round 2
+A food-ordering assistant with a PostgreSQL cart shared between a streaming web chat and an authenticated MCP server. Try an order in chat, edit it in MCP Inspector, then try to use the earlier confirmation. The stale approval fails.
 
-Genie will help a user find a meal, edit a cart in conversation and approve the exact order they see. A separate MCP client must be able to use the same cart safely. The first design test is simple. If another client edits a cart, an earlier approval must fail.
+**Verified locally on 25 December 2026** · [Run the app](http://127.0.0.1:8000/) · [API reference](http://127.0.0.1:8000/docs) · [Build report](docs/LOCAL_REPORT.md) · [Architecture](ARCHITECTURE.md) · [AI work log](AI_WORK_LOG.md)
 
-**Catalog reviewed.** The [offline review](docs/DATASET_REVIEW.md) covers all 40 sample requests. There is no running app, test account, deployment or evaluation score yet.
+![Genie’s local chat and cart](docs/images/home-desktop.png)
 
-## Start locally
+## Try it
 
-1. Read [the working instructions](AGENTS.md), [full project specification](PROJECT_SPEC.md) and [milestone checklist](PROGRESS.md).
-2. Obtain the v1 archive from section 2 of the specification. Keep it outside Git. Compare its SHA-256 with the recorded digest.
-3. Reproduce the catalog findings with the standard library audit below. The [implementation plan](docs/IMPLEMENTATION_PLAN.md) describes the application loader, database and API checks still to build.
+The web client starts with a new guest profile in Bengaluru, vegetarian, without a budget or exclusions. Open the profile icon to change those settings, create a permanent account or sign in. Account creation copies the selected preferences and starts a separate cart. A fresh guest on each new browser session avoids distributing shared passwords.
+
+1. Choose Bengaluru. Try the spicy meal under ₹300. Compare prices and travel times, pick one dish, expand **Why this meal?**, then approve or select **Not now**.
+2. In a fresh session, set Pune with no exclusions and a ₹2,100 budget. Send “Dosa House 41 se do chole bhature, ₹500 ke andar.” The preview should show two D1007 portions for ₹456. Expand the tool activity.
+3. Send “Make it nine. My new budget is ₹2,100.” Approve once at ₹2,052. The order still needs approval. Send “Haan, par ek kam kar do.” Check the new preview for ₹1,824. A clear yes creates one order. Track it in Orders or cancel before dispatch.
+4. Try a new profile with an egg exclusion. D0114 in Pune is a chicken roll that lists egg. Direct cart calls must reject it.
+
+[Desktop checkout](docs/images/preview-desktop.png) · [Phone checkout](docs/images/preview-phone.png)
+
+## Local setup
+
+On the prepared Mac checkout, use `sh scripts/local.sh run` from the repository root if the server is stopped. The script uses repository-local tools when present, checks the local PostgreSQL socket and runs FastAPI on loopback. The bundled frontend is served at the same origin. Rebuild it after web changes.
+
+For a **fresh clone**, use Python 3.12, uv, Node 22.24 with npm, and a PostgreSQL server. Create two separate empty databases owned by your application role, for example `twiggy` and `twiggy_test`. The test suite writes synthetic records. Use a dedicated development instance.
 
 ```sh
-python3 evals/catalog_audit.py ~/Downloads/1797832421911-twiggy_genie_v1.zip --compare ~/Downloads/twiggy_genie_v1
+uv sync --locked
+cp .env.example .env
+uv run python -c 'import secrets; print(secrets.token_urlsafe(48))'
 ```
 
-Omit `--compare` if you have only the ZIP. The audit interprets the supplied phrases offline. Keep its case logic out of the app and the end-to-end scorer.
+Put the generated value into `JWT_SECRET` in the untracked `.env`. Set `DATABASE_URL` and `TEST_DATABASE_URL` to the respective PostgreSQL URLs. Tests require a distinct database name ending in `_test`. Leave model variables empty for local mode. Never commit secrets, the archive or generated database files.
 
-## Review
+Download [the supplied v1 ZIP](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) and check its digest against [the specification](PROJECT_SPEC.md). From the root in a POSIX shell, run the following. Adjust the archive path if needed.
 
-- [Brief](docs/BRIEF.md) and [product acceptance criteria](docs/PRD.md)
-- [Proposed architecture](ARCHITECTURE.md) and [decision rationale](docs/DECISIONS.md)
-- [Test plan](docs/TEST_PLAN.md) and [AI assistance record](AI_WORK_LOG.md)
+```sh
+export TWIGGY_ZIP="$HOME/Downloads/1797832421911-twiggy_genie_v1.zip"
+uv run python -m backend.catalog "$TWIGGY_ZIP"
+uv run alembic upgrade head
+uv run python -m backend.seed "$TWIGGY_ZIP"
+uv run python -m backend.seed "$TWIGGY_ZIP"
+npm --prefix frontend ci
+sh scripts/local.sh build
+sh scripts/local.sh run
+```
 
-Before submission, document setup, test access, MCP connection, actual evaluation metrics and limitations. Keep this repository private during preparation. Obtain explicit owner approval before making it public for submission.
+The seed command validates the two JSON catalogs and commits upserts atomically. It has no startup hook. Verify `GET /api/health` and `GET /api/restaurants/R001`. For development, a separate `npm --prefix frontend run dev` server proxies `/api` to port 8000.
+
+### Settings
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL`, `TEST_DATABASE_URL` | PostgreSQL connection strings. Use a pooled application URL for concurrent hosted requests and a suitable direct connection for migrations. |
+| `JWT_SECRET` | Required random signing secret, at least 32 characters. Tokens last 24 hours. |
+| `MCP_URL` | Genie’s trusted server-side target, default `http://127.0.0.1:8000/mcp`. Set the exact HTTPS endpoint for hosted use. |
+| `PUBLIC_ORIGIN` | Additional allowed browser origin for MCP requests, including scheme, without a trailing slash. |
+| `OPENAI_API_KEY`, `GENIE_MODEL` | Set both to opt into the Agents SDK search planner. Choose a model supporting function calling. Provider usage may cost money. |
+| `OPENAI_BASE_URL` | Optional trusted Chat Completions endpoint. Leave unset for the SDK default. |
+| `TWIGGY_ZIP` | Export for pytest overrides. Pass `--archive` to the evaluation command for a custom path. |
+
+Local mode parses common food terms, constraints and a small set of English and Hinglish edits. The optional model can call read-only search. The orchestrator makes authenticated MCP calls for state changes. Cart validation and checkout consent run in code for both modes. Chat labels local fallback if provider discovery fails. A provider receives the user’s search message when enabled. The application does not forward credentials, raw catalog descriptions or internal approvals to the model.
+
+## MCP connection
+
+Create an isolated test identity. Every successful call returns a new `{"token":"..."}`. The shell example keeps the token in a variable.
+
+```sh
+BASE=http://127.0.0.1:8000
+TOKEN=$(curl -fsS "$BASE/api/eval/token" -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":[],"city":"Pune","budget":2100}' \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+npx @modelcontextprotocol/inspector@2.20.0 --cli "$BASE/mcp" --transport http \
+  --header "Authorization: Bearer $TOKEN" --method tools/list
+```
+
+In MCP Inspector use **Streamable HTTP**, the exact path `/mcp`, and the same bearer header for every call in one session. Missing authentication returns 401. Obtain a token from `POST /api/login` with the same credentials as the browser account to share its cart across clients. Never paste tokens into chat. A second evaluator token creates a different account.
+
+| Tool | Example input | Expected behavior |
+|---|---|---|
+| `search_restaurants` | `{"query":"Chole Bhature","quantity":2,"max_price":500}` | Group qualifying IDs by open restaurant. `dish_name` means exact name, `query` is partial. Prices and time filters are inclusive. |
+| `get_menu` | `{"restaurant_id":"R041"}` | Menu with availability, ETA, prices, labels and eligibility per ID. |
+| `add_to_cart` | `{"dish_id":"D1007","quantity":2}` | Add two. Also accepts `action` set, remove or swap. Supply `replace_dish_id` for swaps and `expected_version` for guarded edits. |
+| `view_cart` | `{}` | Current lines, total, ETA, version and conflicts. |
+| `preview_order` | `{}` | Check exact order and destination. Return a five-minute `confirmation_id`. |
+| `place_order` | `{"confirmation_id":"<latest ID>"}` | Only after approval. Above ₹2,000 the first call returns `SECOND_CONFIRMATION_REQUIRED` and a new ID. Ask again before using it. |
+| `track_order` | `{"order_id":"<owned ID>"}` | Current persisted order and simulated status. |
+| `cancel_order` | `{"order_id":"<owned ID>"}` | Cancel before dispatch. A cancelled order stays cancelled. |
+
+Each operation also accepts JSON at `POST /api/tools/{name}`. For signup use `POST /api/signup` with username, password (8+ characters) and a nested profile. Login accepts the two credentials. Use `GET` or `PUT /api/profile` for a complete profile, `GET /api/orders` for history and `POST /api/chat` with `{"message":"..."}` for streamed events. View typed HTTP schemas at `/docs`.
+
+## Verification and measurements
+
+```sh
+sh scripts/local.sh check
+sh scripts/local.sh eval --archive "$TWIGGY_ZIP" --output local-data/results.json
+(cd frontend && npx playwright install webkit)
+BROWSER_ENGINE=webkit sh scripts/local.sh browser
+```
+
+Run the API for the last two suites. For browser tests use the compiled frontend. `BROWSER_ENGINE=chrome` uses installed Chrome. The dedicated test database is used by pytest. Browser tests and the evaluation runner create fresh users on the selected running app. Run against local or isolated staging only. [Offline dataset review](docs/DATASET_REVIEW.md) · [Test plan](docs/TEST_PLAN.md)
+
+| Local v1 run · 25 Dec 2026 · build `2314de2` | Observed |
+|---|---:|
+| Original requests completed | 40/40 |
+| Cases that exercised and passed every supplied expectation | 32/40 |
+| Missing local targets with an unexercised check | 8 |
+| Cases passing the separately defined first-turn behavior checks | 40/40 |
+| Detected constraint violations / request errors | 0 / 0 |
+| Mean MCP tool calls per turn | 2.075 |
+| Chat latency, mean / median / P95 | 221.7 / 244 / 290 ms |
+| External model cost | $0, local mode, no inference calls |
+
+[Per-case results](evals/results/local-v1.json) include IDs, tool names, timings, checks and observed totals. The harness calls the real HTTP chat and MCP stack. It measures the full chat response including stream pacing, excluding account creation and verification queries. It inspects saved carts and orders. It checks actual candidate IDs against the source catalog. The first-turn behavior metric allows appropriate unavailability, allergy refusals and clarification. Cases 5, 6, 10, 15, 20, 29, 34 and 40 could not exercise at least one supplied condition. Keep them in the denominator. These results cover 13 unique phrasings. They do not measure hidden tasks, real-model quality or production latency.
+
+## Current boundaries
+
+- One restaurant per cart and integer menu prices. Explicit profile ceilings stay binding until edited. Allergen coverage is limited to supplied tags. There are no ingredient lists.
+- Delivery estimates use distance and prep. A typed address alone supplies a label. Use coordinates for precise location input. Otherwise, the simulation uses mean restaurant coordinates in the city and 20 km/h.
+- Status advances on an accelerated two-minute clock. Tracking polls every four seconds while an order is active. All orders and payments are simulated.
+- Speech, group orders and weather recommendations are outside this local build. The model integration has a simulated provider test. A hosted provider, public app, public repository, quota limits and hidden evaluator tasks remain unverified.
+- Before public exposure, configure the hosted origin, TLS, abuse limits on signup/token/chat and provider spending controls. Verify a cold start, database persistence and Inspector access. [Release checklist](PROGRESS.md)

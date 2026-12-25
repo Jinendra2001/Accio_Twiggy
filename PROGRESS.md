@@ -1,8 +1,8 @@
 # Twiggy Genie progress
 
 **Snapshot · 25 December 2026, IST**
-**Current phase · All 40 sample requests reviewed offline. Application implementation pending.**
-**Next task · Build the catalog loader, verify two PostgreSQL imports and expose one FastAPI read path.**
+**Current phase · Local application verified. Public release and live-model trials pending.**
+**Next task · Validate the optional search agent on novel requests with an authorized provider and explicit cost limits.**
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT_SPEC.md](PROJECT_SPEC.md) before working. This file records observed progress and the next action. Update it at the end of each implementation session.
 
@@ -14,23 +14,24 @@ Read [AGENTS.md](AGENTS.md) and [PROJECT_SPEC.md](PROJECT_SPEC.md) before workin
 - [x] Checked the R019 and R041 menu examples against the source data. Reproduced the catalog-selection experiment. These findings predate the app and do not count as application evals.
 - [x] Compared the extracted v1 folder to the ZIP. Verified normalized CSV and JSON equality. Reviewed all 40 requests and constructed three R041 carts around the confirmation threshold. See the [case map](docs/DATASET_REVIEW.md).
 - [x] Chose a local-first development plan and a later free-tier Vercel and Neon deployment target.
-- [ ] Initialize the local application, run migrations, seed the database and collect test evidence.
-- [ ] Verify the full app locally, validate the hosted version, submit and complete the walkthrough.
+- [x] Initialize the local application, run migrations, seed the database and collect test evidence.
+- [x] Verify the local app and record the [local report](docs/LOCAL_REPORT.md).
+- [ ] Validate the hosted version, submit and complete the walkthrough.
 
-The preparation shell found Git and Python 3.15.2. Python 3.12, uv, PostgreSQL commands, Docker and npm were absent from that shell's PATH. The detected Node executable was bundled with the desktop app. Check the VS Code terminal independently. The private repository exists. No paid account, database, model access or deployment is assumed.
+The active VS Code checkout now has project-local Python 3.12.16, uv, Node 22.24, npm and PostgreSQL 16.2. Development uses a private Unix socket and separate databases for the app and tests. The local runtime, database files, downloaded archives, browser binaries and credentials are ignored by Git. Run `sh scripts/local.sh run` if the server is stopped.
 
 ## Milestone 1 · Local catalog foundation
 
 **Done when** the catalog can be validated offline, loaded into local PostgreSQL twice without duplication and inspected through a running local FastAPI app. Report any unmet criterion honestly and leave its box open.
 
 - [x] Confirmed the VS Code project is the existing `Accio_Twiggy` clone and `twiggy_genie_v1` is a separate Downloads folder. Inspected Git and local tools. Keep the source data outside the repo.
-- [ ] Create a project-local Python environment, declare and lock backend dependencies, and add `.gitignore` and placeholder `.env.example`. Prefer Python 3.12. Keep the first phase independent of npm, API keys and cloud services.
-- [ ] Implement a configurable, database-independent ZIP reader and validator for the application. Validate IDs, counts, foreign keys, expected fields, spice 0–5 and allergen lists. Keep sample intents and the phrase analysis in `evals/catalog_audit.py` outside production. Report closed rows and atypical descriptions without acting on their contents.
-- [ ] Create the initial restaurant and dish schema with SQLAlchemy and Alembic. Use the supplied string IDs as keys. Allow duplicate dish names. Add an atomic, repeatable seed command. Provide local Postgres setup instructions for the available environment.
-- [ ] Run migrations and seed twice against an isolated local database. Verify counts, stable IDs and prices. Check rollback on invalid input. If Postgres is unavailable, finish the validator, code and offline tests and record the exact local dependency still needed.
-- [ ] Start FastAPI locally. Add a small health check and a read-only catalog lookup to verify the seed. Keep optional diagnostics free of credentials and personal records.
-- [ ] Run pytest for valid input, malformed data, duplicate IDs, orphan dishes, zero spice and distinct items with matching names. Include database checks for idempotent seeding. Smoke-test `R001` → `D0001` and both Chole Bhature rows at `R041`.
-- [ ] Document exact, tested root-level setup, validation, migration, seed, run and test commands in `README.md`. Record outcomes below. End the first session with a short explanation of the data model and one trade-off.
+- [x] Create a project-local Python environment, declare and lock backend dependencies, and add `.gitignore` and placeholder `.env.example`. Prefer Python 3.12. Keep the first phase independent of npm, API keys and cloud services.
+- [x] Implement a configurable, database-independent ZIP reader and validator for the application. Validate IDs, counts, foreign keys, expected fields, spice 0–5 and allergen lists. Keep sample intents and the phrase analysis in `evals/catalog_audit.py` outside production. Report closed rows and atypical descriptions without acting on their contents.
+- [x] Create the initial restaurant and dish schema with SQLAlchemy and Alembic. Use the supplied string IDs as keys. Allow duplicate dish names. Add an atomic, repeatable seed command. Provide local Postgres setup instructions for the available environment.
+- [x] Run migrations and seed twice against an isolated local database. Verify counts, stable IDs and prices. Check rollback on invalid input. If Postgres is unavailable, finish the validator, code and offline tests and record the exact local dependency still needed.
+- [x] Start FastAPI locally. Add a small health check and a read-only catalog lookup to verify the seed. Keep optional diagnostics free of credentials and personal records.
+- [x] Run pytest for valid input, malformed data, duplicate IDs, orphan dishes, zero spice and distinct items with matching names. Include database checks for idempotent seeding. Smoke-test `R001` → `D0001` and both Chole Bhature rows at `R041`.
+- [x] Document exact, tested root-level setup, validation, migration, seed, run and test commands in `README.md`. Record outcomes below. End the first session with a short explanation of the data model and one trade-off.
 
 **First session boundary** — local catalog, persistence and verification. Defer auth, MCP, agents, frontend, publishing and deployment to later milestones.
 
@@ -42,17 +43,17 @@ The original 24 December backend target slipped. Prioritize a complete authentic
 
 ### 25 December · Catalog, backend and MCP first
 
-- [ ] **2 · Identity and search.** Sign up, log in, save profile and create fresh users via `POST /api/eval/token`. Verify two-user isolation, the four diets, city-only ETA fallback, closed restaurants, price, rating and listed allergens. Prove R019 cannot combine two rows into a false match.
-- [ ] **3 · Checkout and lifecycle.** Test add, change, remove, swap, preview, explicit approval, extra approval above ₹2,000, tracking and cancellation. Verify stale, expired, wrong-user and reused previews. Race two previews against one cart version and verify one stored order.
-- [ ] **4 · Local MCP.** Test authenticated Streamable HTTP at `/mcp` using Inspector. Check all eight tool names and schemas, a complete order and rejected direct calls. Confirm persistence across a restart.
+- [x] **2 · Identity and search.** Sign up, log in, save profile and create fresh users via `POST /api/eval/token`. Verify two-user isolation, the four diets, city-only ETA fallback, closed restaurants, price, rating and listed allergens. Prove R019 cannot combine two rows into a false match.
+- [x] **3 · Checkout and lifecycle.** Test add, change, remove, swap, preview, explicit approval, extra approval above ₹2,000, tracking and cancellation. Verify stale, expired, wrong-user and reused previews. Race two previews against one cart version and verify one stored order.
+- [x] **4 · Local MCP.** Test authenticated Streamable HTTP at `/mcp` using Inspector. Check all eight tool names and schemas, a complete order and rejected direct calls. Confirm persistence across a restart.
 - [ ] **Early hosting check, when authorized.** Verify a public test token and real Inspector call against the exact production paths before relying on Vercel. Check idle startup, streaming, storage and free quotas. Continue local development independently.
 
 ### 25–26 December · End-to-end product
 
-- [ ] **5 · Genie.** Use the same MCP server as Inspector. Test ambiguity, multi-turn edits, explicit consent, precise alternatives, injection handling and cart changes through a second client.
-- [ ] **6 · Web.** Build responsive streaming chat, readable tool activity, live cart, preview, order status and “Why this meal?”. Test signup, keyboard interaction, mobile width, no matches and recovery after a failed request.
-- [ ] **7 · Evals.** Run the official intents end to end. Target all 40, minimum 25. The first 25 cover all 13 phrases. Preserve the original expectations and log unexercised checks separately. Add direct MCP tests, especially the R041 boundary carts, all eight injections and the missing eggetarian diet. Record metrics and failure traces. Reproduce a failure, fix it and rerun the related cases.
-- [ ] **8 · Optional features.** Prioritize the R041 Hinglish correction demo. Consider time-of-day suggestions after mandatory paths pass. Defer expensive or risky features if the deadline tightens.
+- [x] **5 · Genie.** Use the same MCP server as Inspector. Test ambiguity, multi-turn edits, explicit consent, precise alternatives, injection handling and cart changes through a second client.
+- [x] **6 · Web.** Build responsive streaming chat, readable tool activity, live cart, preview, order status and “Why this meal?”. Test signup, keyboard interaction, mobile width, no matches and recovery after a failed request.
+- [x] **7 · Evals.** Run the official intents end to end. Target all 40, minimum 25. The first 25 cover all 13 phrases. Preserve the original expectations and log unexercised checks separately. Add direct MCP tests, especially the R041 boundary carts, all eight injections and the missing eggetarian diet. Record metrics and failure traces. Reproduce a failure, fix it and rerun the related cases.
+- [x] **8 · Targeted bonus.** The R041 Hinglish correction demo passed in both screen sizes. Additional bonus features are deferred.
 
 ### 26 December · Verification and release
 
@@ -79,6 +80,16 @@ The original 24 December backend target slipped. Prioritize a complete authentic
 ## Session records
 
 Append one dated entry per work session. Keep the latest next task and blockers at the top.
+
+### 25 December · Local implementation and verification
+
+- Runtime and seed commands included `uv sync`, `python -m backend.catalog ~/Downloads/*twiggy*.zip`, `alembic upgrade head` and `python -m backend.seed ~/Downloads/*twiggy*.zip` twice. The first release candidate has 120 restaurants and 3,000 dishes. The rollback test deliberately violates a price check on the last dish.
+- `sh scripts/local.sh check` passed Ruff, Alembic schema comparison and 56 pytest cases. `pytest -q tests/test_chat.py` passed all six scenarios in three additional fresh runs. `sh scripts/local.sh build` compiled TypeScript and the production assets. Started the app with `sh scripts/local.sh run`.
+- Inspector CLI 2.20.0 called all eight tools against loopback. The separate restart probe recovered the ₹456 pending preview after restarting Uvicorn and created one order only after consent. The schema and call examples are in [README.md](README.md).
+- Ran `sh scripts/local.sh eval --output evals/results/local-v1.json` on build `2314de2`. All 40 cases ran with local interpretation. 32 exercised every supplied check. Eight had missing local targets. Read [the measured results](evals/results/local-v1.json). The Agents SDK provider was simulated in an isolated test.
+- Ran Playwright against the compiled bundle with `WEB_URL=http://127.0.0.1:8000` and each of `BROWSER_ENGINE=chrome` and `BROWSER_ENGINE=webkit`. All six tests per engine passed. The standalone Chromium headless shell initially stalled during capture. Installed Chrome and WebKit worked. A screenshot exposed a partly hidden approval and a wrapped price. The layout now scrolls after the approval button appears, and the tests check the button is in the viewport.
+- R019 originally returned a match in a test expecting no exact match. Investigation found a separately named Special variant. The API now distinguishes exact labels from partial queries. Chat asks before substitution. A second regression fixed cart-wide limits when adding another line. See the [AI log](AI_WORK_LOG.md) and [release assessment](docs/LOCAL_REPORT.md).
+- Remaining work includes live provider trials, quota and hosting verification, publication after authorization, submission and walkthrough. No external release action has been taken.
 
 ### 25 December · Offline validation of the v1 plan
 

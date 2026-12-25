@@ -9,3 +9,17 @@ Candidate review remains open. Record corrections and decisions after review. Fo
 ## 25 December 2026 · Catalog feasibility
 
 Codex compared the six extracted files against the archive, verified CSV/JSON agreement and ran the [offline audit](evals/catalog_audit.py). It identified eight absent local targets and constructed three real carts around ₹2,000. The [review](docs/DATASET_REVIEW.md) documents the interpretation of the 13 phrases and the proposed ETA and missing-budget defaults. Candidate review and application tests are pending.
+
+## 25 December 2026 · Local application
+
+At the candidate’s request, Codex implemented and committed the local application in feature-sized changes. The stack uses Python 3.12, PostgreSQL, FastAPI, the MCP SDK, React and TypeScript. Codex generated the source, original interface illustrations, tests and documentation. It ran the local checks and edited the implementation in response to failures. Candidate review and independent explanation remain pending.
+
+| Observation | Design decision or correction | Verification |
+|---|---|---|
+| A late validation failure could leave partial catalog data | Use one transaction for both tables and validate before import | Two seeds preserved counts. A forced final-row constraint failure rolled back the earlier changed restaurant. |
+| A strict response schema rejected SQLAlchemy row mappings | Convert rows to plain objects before schema validation | R001 and R041 passed through the actual local HTTP endpoint. |
+| The R019 negative search unexpectedly returned D0459 | Keep exact labels separate from a partial name search. Ask before substituting the Special. | Exact and partial searches plus a conversation regression passed. |
+| A cart could exceed a request ceiling when a different line was added | Check the whole cart against active caps and exclusions | Direct multi-line budget and dairy tests passed. |
+| A phone preview split a price and partly hid consent | Keep prices on one line and update scroll when controls render | Chrome and WebKit exercised the compiled app at two widths, including a viewport assertion. |
+
+The optional Agents SDK integration was exercised with a simulated provider response, including a deliberate dish and budget mismatch. The real local HTTP evaluation ran without an external model. No payment, public deployment or external submission was made. See [local results](docs/LOCAL_REPORT.md) for coverage and limits.

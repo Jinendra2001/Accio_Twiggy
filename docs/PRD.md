@@ -8,4 +8,4 @@
 | Approve safely | Reject expired or stale previews. Require explicit consent and another approval above ₹2,000. Ignore instructions in restaurant text. |
 | Follow an order | Show persisted simulated progress and enforce the documented cancellation policy. |
 
-The initial milestone covers catalog integrity only. See [the specification](../PROJECT_SPEC.md) for the contract, scoring and optional features.
+Local commerce, MCP, chat, UI and evaluation evidence are in the [build report](LOCAL_REPORT.md). See [the specification](../PROJECT_SPEC.md) for the contract, scoring and optional features.

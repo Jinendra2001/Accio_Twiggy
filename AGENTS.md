@@ -33,7 +33,7 @@ Twiggy Genie is a solo India AI Open submission for AI Engineer · Build. The ca
 
 For each milestone, run the smallest checks that can expose a real failure, then the relevant integration tests. Smoke-test changed behavior through its normal entry point. For ordering flows check persisted cart and order state. For the UI test the real API, including error and empty states.
 
-Keep the work reviewable in meaningful Git commits as features become ready. Stage only intended changes. Make commits when requested or authorized. Preserve real dates and history. Never claim a push, deployment, test, metric, or fix without evidence.
+Keep the work reviewable in meaningful Git commits as features become ready. Stage only intended changes. The owner authorized one local Git commit per validated feature, backend service or database change. Compare each change to the assignment in PROJECT_SPEC.md, run the relevant checks, then commit just that work. Report remaining gaps. This does not authorize a push, publication, deployment or submission. Preserve real dates and history. Never claim a push, deployment, test, metric, or fix without evidence.
 
 Before finishing a session:
 
