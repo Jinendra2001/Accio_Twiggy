@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 
 from backend import (
@@ -60,3 +63,8 @@ app.include_router(auth.router)
 app.include_router(tracking.router)
 app.include_router(service.router)
 app.include_router(chat.router)
+
+# Routes above always take precedence over the optional local production bundle.
+public = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+if public.is_dir():
+    app.mount("/", StaticFiles(directory=public, html=True), name="web")
