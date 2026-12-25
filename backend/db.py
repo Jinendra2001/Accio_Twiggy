@@ -5,12 +5,14 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    DateTime,
     Float,
     ForeignKey,
     Integer,
     MetaData,
     String,
     Table,
+    UniqueConstraint,
     create_engine,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -86,4 +88,26 @@ carts = Table(
     metadata,
     col("user_id", String, ForeignKey("users.id"), primary_key=True),
     col("items", JSONB),
+)
+
+previews = Table(
+    "previews",
+    metadata,
+    col("id", String, primary_key=True),
+    col("user_id", String, ForeignKey("users.id"), index=True),
+    col("snapshot", JSONB),
+    col("version", Integer),
+    col("expires", DateTime(timezone=True)),
+    col("second", Boolean),
+)
+orders = Table(
+    "orders",
+    metadata,
+    col("id", String, primary_key=True),
+    col("user_id", String, ForeignKey("users.id")),
+    col("snapshot", JSONB),
+    col("version", Integer),
+    col("placed_at", DateTime(timezone=True)),
+    Column("cancelled_at", DateTime(timezone=True)),
+    UniqueConstraint("user_id", "version", name="one_order_per_cart_version"),
 )

@@ -4,6 +4,7 @@ from sqlalchemy import select, text
 from backend import (
     auth,
     cart,  # noqa: F401
+    checkout,  # noqa: F401
     search,  # noqa: F401
     service,
 )
