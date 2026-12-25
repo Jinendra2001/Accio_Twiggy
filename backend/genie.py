@@ -1,0 +1,216 @@
+"""Policy and conversation orchestration, executed through an authenticated MCP client."""
+
+from backend.client import ToolError, call
+from backend.interpret import interpret
+from backend.search import Constraints
+
+
+def message(kind, text, **values):
+    return {"kind": kind, "text": text, **values}
+
+
+def choose_line(cart, target):
+    lines = cart["items"]
+    if target:
+        lines = [
+            line for line in lines if target == line["id"] or target.lower() in line["name"].lower()
+        ]
+    return lines[0] if len(lines) == 1 else None
+
+
+def suggestions(data):
+    choices = []
+    seen = set()
+    for group in data["restaurants"]:
+        for item in group["dishes"]:
+            if item["name"] in seen:
+                continue
+            seen.add(item["name"])
+            choices.append({**item, "restaurant": group["name"], "cuisine": group["cuisine"]})
+    return sorted(choices, key=lambda d: (-d["rating"], d["eta_minutes"], d["price"]))[:3]
+
+
+class Genie:
+    def __init__(self, session, state, emit):
+        self.session = session
+        self.state = state
+        self.emit = emit
+        self.cart = None
+
+    async def tool(self, name, **params):
+        await self.emit({"type": "tool", "name": name})
+        result = await call(self.session, name, **params)
+        if name in ("view_cart", "add_to_cart"):
+            self.cart = result
+        return result
+
+    async def preview(self):
+        result = await self.tool("preview_order")
+        self.state["confirmation"] = result.pop("confirmation_id")
+        extra = " This total needs two approvals." if result["needs_second_approval"] else ""
+        return message(
+            "confirm",
+            f"₹{result['total']} from {result['restaurant_name']}, about {result['eta_minutes']} min to {result['destination']}.{extra} Place this order?",
+            preview=result,
+        )
+
+    async def respond(self, text):
+        try:
+            result = await self.turn(text)
+        except ToolError as exc:
+            result = message("blocked", str(exc))
+        if self.cart is not None:
+            result["cart"] = self.cart
+        return result
+
+    async def turn(self, text):
+        plan = interpret(text)
+        old = self.state.pop("confirmation", None)
+        act = plan.action
+        if act == "yes":
+            if not old:
+                return message(
+                    "clarify", "There’s no current preview. Would you like to review your cart?"
+                )
+            placed = await self.tool("place_order", confirmation_id=old)
+            if placed["status"] == "SECOND_CONFIRMATION_REQUIRED":
+                self.state["confirmation"] = placed.pop("confirmation_id")
+                return message(
+                    "second",
+                    f"₹{placed['total']} exceeds ₹2,000. Please confirm once more to place the order.",
+                    preview=placed,
+                )
+            self.state.clear()
+            self.state["order"] = placed["order_id"]
+            await self.tool("view_cart")
+            return message(
+                "order",
+                f"Order placed for ₹{placed['total']}. I’ll keep the status here.",
+                order=placed,
+            )
+        if act == "decline":
+            return message("decline", "I’ve stopped checkout. Your cart is still here.")
+        if act in ("track", "cancel"):
+            if not self.state.get("order"):
+                return message("clarify", "Which order would you like to check?")
+            order = await self.tool(act + "_order", order_id=self.state["order"])
+            return message(
+                "order",
+                "Your order is " + order["status"].lower().replace("_", " ") + ".",
+                order=order,
+            )
+        if act == "clarify":
+            return message("clarify", "What sounds good right now, a cuisine or a particular dish?")
+        if act == "preview":
+            return await self.preview()
+        cart = await self.tool("view_cart")
+        if act == "cart":
+            return message(
+                "cart",
+                f"Your cart totals ₹{cart['total']}." if cart["items"] else "Your cart is empty.",
+            )
+        if act in ("set", "remove", "delta", "swap"):
+            line = choose_line(cart, plan.target)
+            if line is None:
+                return message("clarify", "Which dish would you like me to change?")
+            if act != "swap":
+                quantity = (
+                    0
+                    if act == "remove"
+                    else (line["quantity"] + plan.amount if act == "delta" else plan.amount)
+                )
+                if quantity < 0 or quantity > 100:
+                    return message(
+                        "clarify", "How many portions would you like, between 1 and 100?"
+                    )
+                changes = {"max_price": plan.budget} if plan.budget else {}
+                if plan.budget and plan.budget < quantity * line["price"]:
+                    return message(
+                        "blocked",
+                        "That quantity exceeds your new budget. Would you like fewer portions?",
+                    )
+                result = await self.tool(
+                    "add_to_cart",
+                    dish_id=line["id"],
+                    quantity=quantity,
+                    action="set",
+                    expected_version=cart["version"],
+                    **changes,
+                )
+                if not result["items"]:
+                    return message("cart", "Removed. Your cart is empty.")
+                return await self.preview()
+            q = plan.params
+            if q.pop("milder", False):
+                if not line["spice_level"]:
+                    return message("blocked", "That’s already the mildest spice level.")
+                q["max_spice"] = line["spice_level"] - 1
+            if q.pop("hotter", False):
+                if line["spice_level"] == 5:
+                    return message("blocked", "That’s already the highest spice level.")
+                q["min_spice"] = line["spice_level"] + 1
+            q.update(quantity=line["quantity"], restaurant_id=cart["restaurant_id"])
+            return await self.search(text, q, False, replace=line["id"])
+        if act == "pick":
+            offer = self.state.get("offer", {})
+            if plan.target not in offer.get("ids", []) or offer["version"] != cart["version"]:
+                return message(
+                    "clarify", "Those options are out of date. What should I search for now?"
+                )
+            return await self.add(plan.target, offer)
+        return await self.search(text, plan.params, plan.auto and not cart["items"])
+
+    async def add(self, key, offer):
+        q = offer["filters"]
+        constraints = {k: v for k, v in q.items() if k in Constraints.model_fields}
+        await self.tool(
+            "add_to_cart",
+            dish_id=key,
+            quantity=q.get("quantity", 1),
+            action="swap" if offer.get("replace") else "add",
+            replace_dish_id=offer.get("replace"),
+            expected_version=offer["version"],
+            **constraints,
+        )
+        self.state.pop("offer", None)
+        return await self.preview()
+
+    async def search(self, text, q, auto, replace=None):
+        self.state.pop("offer", None)
+        data = await self.tool("search_restaurants", **q)
+        picks = suggestions(data)
+        if not picks:
+            reason = data["reason"]
+            if reason == "unavailable":
+                return message(
+                    "unavailable",
+                    "I couldn’t find that on an open menu in your city. Would you like to try a different dish?",
+                )
+            if "allergen" in reason or "diet" in reason:
+                return message(
+                    "blocked",
+                    "No matching dish fits your diet and listed allergen exclusions. Would you like a different cuisine?",
+                )
+            return message(
+                "blocked",
+                "Nothing matches those limits ("
+                + reason
+                + "). Which limit would you like to adjust?",
+            )
+        offer = {
+            "ids": [d["id"] for d in picks],
+            "filters": q,
+            "replace": replace,
+            "version": self.cart["version"],
+        }
+        self.state["offer"] = offer
+        if auto and not replace:
+            return await self.add(picks[0]["id"], offer)
+        return message(
+            "offer",
+            "Choose a replacement. I’ll keep the current item until you pick."
+            if replace
+            else "Here’s what fits. Choose a dish to review your order.",
+            choices=picks,
+            quantity=q.get("quantity", 1),
+        )

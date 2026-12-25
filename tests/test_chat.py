@@ -1,0 +1,64 @@
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.test_cart import call, identity
+from tests.test_checkout import count
+
+
+@pytest.fixture
+def chat(db, monkeypatch):
+    from backend.api import app
+    from backend.auth import token_for
+
+    monkeypatch.setattr(app.state, "test_transport", httpx.ASGITransport(app=app), raising=False)
+    uid = identity()
+    with TestClient(app) as client:
+        client.headers["Authorization"] = "Bearer " + token_for(uid).token
+
+        def send(text):
+            res = client.post("/api/chat", json={"message": text})
+            assert res.status_code == 200
+            events = [
+                json.loads(line[6:]) for line in res.text.splitlines() if line.startswith("data: ")
+            ]
+            assert events[-1]["type"] == "done" and events[-1]["kind"] != "error", events
+            return events[-1]
+
+        yield uid, send
+
+
+def test_approval_and_correction(db, chat):
+    uid, send = chat
+    assert send("Make it two")["kind"] == "clarify"
+    assert send("Dosa House 41 se do chole bhature, ₹500 ke andar")["preview"]["total"] == 456
+    assert send("Make it nine. My new budget is ₹2,100")["preview"]["total"] == 2052
+    assert send("yes")["kind"] == "second"
+    assert send("Haan, par ek kam kar do")["preview"]["total"] == 1824
+    assert count(db, uid) == 0
+    assert send("yes")["order"]["status"] == "PLACED"
+    assert send("yes")["kind"] == "clarify" and count(db, uid) == 1
+    assert send("track my order")["order"]["status"] in ("PLACED", "ACCEPTED")
+    assert send("cancel my order")["order"]["status"] == "CANCELLED"
+
+
+def test_other_client_edit(db, chat):
+    uid, send = chat
+    result = send("Order chole bhature from Dosa House 41")
+    assert result["kind"] == "confirm", result
+    call(uid, "add_to_cart", dish_id="D1016")
+    assert send("yes")["kind"] == "blocked"
+    assert count(db, uid) == 0
+
+
+def test_swap(db, chat):
+    uid, send = chat
+    call(uid, "add_to_cart", dish_id="D1020")
+    r = send("swap paneer for something less spicy")
+    assert r["kind"] == "offer"
+    assert call(uid, "view_cart").items[0].id == "D1020"
+    result = send("Choose " + r["choices"][0]["id"])
+    assert result["preview"]["items"][0]["spice_level"] < 3
+    assert not count(db, uid)

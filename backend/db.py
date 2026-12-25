@@ -111,3 +111,10 @@ orders = Table(
     Column("cancelled_at", DateTime(timezone=True)),
     UniqueConstraint("user_id", "version", name="one_order_per_cart_version"),
 )
+
+conversations = Table(
+    "conversations",
+    metadata,
+    col("user_id", String, ForeignKey("users.id"), primary_key=True),
+    col("state", JSONB),
+)

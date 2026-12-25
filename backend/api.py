@@ -4,6 +4,7 @@ from sqlalchemy import select, text
 from backend import (
     auth,
     cart,  # noqa: F401
+    chat,
     checkout,  # noqa: F401
     search,  # noqa: F401
     service,
@@ -57,3 +58,4 @@ def catalog_menu(restaurant_id: str):
 
 app.include_router(auth.router)
 app.include_router(service.router)
+app.include_router(chat.router)
