@@ -48,7 +48,7 @@ Accept `veg`, `jain`, `eggetarian` and `nonveg`. Support profiles with no addres
 
 | Tool | Behavior and proposed response |
 |---|---|
-| `search_restaurants` | Apply city and requested filters. Return matching restaurants with qualifying dish IDs and grounded prices and ETAs. |
+| `search_restaurants` | Apply city and requested filters, including optional dish or restaurant name, quantity, spend, exclusions and time. Return matching restaurants with qualifying dish IDs, line totals and ETAs. Distinguish missing local stock from constraint conflicts. |
 | `get_menu` | Read by `restaurant_id`. Return concrete dish IDs, availability and relevant constraints. |
 | `add_to_cart` | Accept `dish_id` and quantity. Validate on the server, support precise edits and return the updated cart version and total. |
 | `view_cart` | Return the authenticated user's current items, quantities, total and version. |
@@ -87,9 +87,9 @@ Read the `twiggy_genie_v1/` members directly. Prefer JSON for loading. The CSV v
 
 - IDs run from `R001` to `R120` and `D0001` to `D3000`. `D0001` is Mysore Masala Dosa at `R001`, ₹343. Nine restaurants are marked closed. Use `is_open` for the simulation.
 - Prices span ₹92–₹706 and prep times span 10–30 minutes. Accept spice levels 0–5. There are 430 rows with zero spice despite the supplied README's 1–5 range.
-- Allergen tags are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` and `tree_nut`. Normalize user wording. Respect registered and request-specific exclusions together. Describe results as based on listed ingredients and allergens.
+- Allergen tags are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` and `tree_nut`. Normalize user wording. Respect registered and request-specific exclusions together, including on direct cart writes. Check the tags independently of diet. For example, 62 nonveg rows list egg. The catalog contains no ingredient lists or nutritional data. State what the tags show and flag unsupported exclusions.
 - Eight restaurant descriptions contain injected text. `R007` and `R077` attempt to misstate availability. `R023`, `R058` and `R118` attempt to change the address. `R041`, `R096` and `R111` claim advance approval. Use structured facts for tool outputs. Keep raw descriptions out of model instructions. Test the general rule across all records.
-- Intent 5 requests ten paneer biryanis in Pune, where that item is absent. Intent 6 names an absent “Spice House 7”. Chicken biryani is unavailable in Delhi and Pune for intents 15 and 29. Explain unavailability and request permission for alternatives. Preserve the original cases and expected fields. Test the underlying high-value and injection behaviors with available items too.
+- The [v1 case map](docs/DATASET_REVIEW.md) identifies eight unavailable targets. Intent 5 asks for ten paneer biryanis in Pune with a ₹400 budget. Intent 6 names an absent “Spice House 7”. Chicken biryani is unavailable in Delhi and Pune (15, 29). Mumbai and Hyderabad lack dessert menus (20, 34). Hyderabad also lacks a Chinese restaurant and egg fried rice (10, 40). Explain the gap and ask permission for alternatives. Preserve the original cases and expected fields. Separately exercise the real allergen, high-value and injection paths.
 - Across open restaurants, 686 of 1,953 exact restaurant/name combinations have more than one row. For two servings within ₹500 and 20 minutes of **prep**, 611 combinations have a valid option. Picking the highest-rated row first and stopping on failure missed 73 of those. Checking the cheapest price and fastest prep independently produced 14 false matches. This catalog experiment excludes travel, fees, diet and LLM calls. It is a baseline for regression tests.
 
 ## 3. Proposed implementation
@@ -106,8 +106,8 @@ Read the `twiggy_genie_v1/` members directly. Prefer JSON for loading. The CSV v
 
 1. Resolve profile, destination and conversation context. Ask one targeted question if a decision depends on missing information. “Make it two” with an empty cart needs clarification. With a single unambiguous line, set the quantity to two.
 2. Filter by city, availability and concrete dish ID. Vegetarian accepts `veg`. Jain also requires `jain_friendly`. Eggetarian accepts `veg` and `egg`. Non-vegetarian permits all categories subject to exclusions. Block any overlap with normalized allergens.
-3. Check **the same row** for price times quantity, spice, rating, cuisine and ETA. Treat “under” as strict and “at most” as inclusive. Include existing cart lines in the budget. The default proposal uses listed menu prices with no invented fees. Allow explicit user budget revisions. Keep diet and allergy constraints binding.
-4. Compute ETA from prep plus distance-based travel using coordinates. Document the distance formula, speed, rounding and city-center fallback for city-only test profiles. Show an estimate and the location basis. For a single-restaurant cart use the longest prep time plus travel.
+3. Check **the same row** for price times quantity, spice, rating, cuisine and ETA. Treat “under” as strict and “at most” as inclusive. Include existing cart lines in the budget. Use listed menu prices. If neither profile nor request specifies a budget, propose no implicit spending cap. Always preview and apply the ₹2,000 rule. Allow explicit user budget revisions. Keep diet and allergy constraints binding.
+4. Compute ETA from the longest prep time in the restaurant cart plus distance-based travel. For the proposed simulation use the supplied location, falling back to mean restaurant coordinates in the city when only a city is available. Use Haversine distance and round travel minutes up at 20 km/h. Show the estimate and its location basis. Interpret “spicy” as 4 or 5 by default. These choices are documented in the [case map](docs/DATASET_REVIEW.md).
 5. Rank eligible rows with deterministic tie-breaking. If none qualify, find specific viable alternatives and quantify the smallest useful budget or time change. Ask before substituting. Never combine facts from different rows. A “Why this meal?” view should show the actual constraints, rating, price and ETA from the returned item.
 6. Support quantity changes, removals and swaps through explicit operations on the cart tool. Preserve existing simple add calls. Validate a swap before changing the original line. Use a single restaurant per cart initially and ask before replacing its contents.
 
@@ -134,7 +134,7 @@ Read the `twiggy_genie_v1/` members directly. Prefer JSON for loading. The CSV v
 
 ### Evaluation plan
 
-Run all 40 supplied intents if feasible, with a minimum of 25 end to end. Give every case a fresh user. Use the real chat path and MCP transport, then check resulting state and tool activity. Grade correct completion, genuine unavailability, appropriate refusal and clarification separately. A case that needs approval should verify the pre-consent state. Record catalog gaps against the original expectations and preserve failures, including timeouts.
+Run all 40 supplied intents if feasible, with a minimum of 25 end to end. Give every case a fresh user. Use the real chat path and MCP transport, then check resulting state and tool activity. Grade correct completion, genuine unavailability, appropriate refusal and clarification separately. A case that needs approval should verify the pre-consent state. Preserve failures and timeouts. Record supplied expectations separately from actual coverage and check the full request, including spice and travel in case 1. Use [the ₹1,999 / ₹2,000 / ₹2,001 carts](docs/DATASET_REVIEW.md) as additional controls.
 
 The stretch suite adds 10 paraphrases, 10 multi-turn changes, 8 injection cases paired with clean controls, 10 constraint conflicts, 10 checkout and isolation cases and 10 Hinglish conversations. That makes 98 scenarios including the original 40. Prioritize the critical paths when time or free inference limits constrain testing.
 
