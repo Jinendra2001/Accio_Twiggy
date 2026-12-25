@@ -39,3 +39,21 @@ def test_terminal_cancel(db, monkeypatch):
     cancelled = call(uid, "cancel_order", order_id=oid)
     monkeypatch.setattr(tracking, "now", lambda: cancelled.placed_at + timedelta(days=1))
     assert call(uid, "track_order", order_id=oid).status == "CANCELLED"
+
+
+def test_history(db):
+    from fastapi.testclient import TestClient
+
+    from backend.api import app
+    from backend.auth import token_for
+
+    u, oid = order()
+    with TestClient(app) as c:
+
+        def fetch(uid):
+            return c.get(
+                "/api/orders", headers={"Authorization": "Bearer " + token_for(uid).token}
+            ).json()
+
+        assert fetch(u)[0]["order_id"] == oid
+        assert fetch(identity()) == []

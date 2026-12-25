@@ -8,7 +8,7 @@ from backend import (
     checkout,  # noqa: F401
     search,  # noqa: F401
     service,
-    tracking,  # noqa: F401
+    tracking,
     transport,
 )
 from backend.catalog import Dish, Restaurant
@@ -57,5 +57,6 @@ def catalog_menu(restaurant_id: str):
 
 
 app.include_router(auth.router)
+app.include_router(tracking.router)
 app.include_router(service.router)
 app.include_router(chat.router)

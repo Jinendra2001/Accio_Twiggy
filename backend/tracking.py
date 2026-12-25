@@ -1,11 +1,13 @@
 from datetime import datetime
 
-from fastapi import HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, update
 
-from backend.auth import Input
+from backend.auth import Input, actor
 from backend.checkout import Summary, now
-from backend.db import orders
+from backend.db import engine, orders
+
+router = APIRouter()
 from backend.service import operation
 
 
@@ -35,6 +37,11 @@ def read_order(conn, user, oid):
     ).first()
     if not row:
         raise HTTPException(404, "Order not found")
+    return as_tracking(row)
+
+
+def as_tracking(row):
+    oid = row.id
     age = max(0, (now() - row.placed_at).total_seconds())
     status = "CANCELLED" if row.cancelled_at else next(label for t, label in STAGES if age >= t)
     return Tracking(
@@ -66,3 +73,15 @@ def cancel_order(conn, user, args: OrderRef) -> Tracking:
         .values(cancelled_at=now())
     )
     return read_order(conn, user, args.order_id)
+
+
+@router.get("/api/orders")
+def history(uid: str = Depends(actor)) -> list[Tracking]:
+    with engine.connect() as c:
+        rows = c.execute(
+            select(orders)
+            .where(orders.c.user_id == uid)
+            .order_by(orders.c.placed_at.desc())
+            .limit(25)
+        )
+        return [as_tracking(row) for row in rows]
