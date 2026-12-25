@@ -93,8 +93,14 @@ def interpret(raw: str) -> Plan:
         return Plan("yes")
     if text in ("no", "no thanks", "stop", "never mind", "nahi", "cancel", "don't order"):
         return Plan("decline")
-    if re.search(r"\b(cancel|track|status|where is)\b", text):
-        return Plan("cancel" if "cancel" in text else "track")
+    if re.fullmatch(r"(please )?cancel (my |the |last )*(order|delivery)( please)?", text):
+        return Plan("cancel")
+    if "cancel" in text:
+        return Plan("clarify")
+    if re.search(r"\b(track|status|where is)\b", text):
+        return Plan("track")
+    if re.search(r"\b(allergic|allergy|anaphylaxis)\b", text) and not exclusions(text):
+        return Plan("unknown_allergy")
     if re.search(r"\b(preview|checkout|check out|review order)\b", text):
         return Plan("preview")
     if re.fullmatch(r"(?:view |show |show my |my )?cart", text):
@@ -116,6 +122,8 @@ def interpret(raw: str) -> Plan:
             params["milder"] = True
         if "more spicy" in text:
             params["hotter"] = True
+        if exclusions(text):
+            params["allergens"] = exclusions(text)
         return Plan("swap", params, target or food(left))
     n = re.search(
         r"\b(?:make (?:that|it)|set(?: d\d{4})? to|change (?:it )?to|quantity|actually)\s+("
@@ -126,6 +134,7 @@ def interpret(raw: str) -> Plan:
     if n or re.search(r"\b(one less|one more|ek kam|ek aur|reduce by one)\b", text):
         return Plan(
             "set" if n else "delta",
+            params={"allergens": exclusions(text)} if exclusions(text) else {},
             target=target,
             amount=number(n[1]) if n else (1 if "more" in text or "aur" in text else -1),
             budget=budget,

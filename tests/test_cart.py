@@ -66,3 +66,15 @@ def test_request_exclusions(db):
     uid = identity(allergens=["egg"])
     with pytest.raises(HTTPException):
         call(uid, "add_to_cart", dish_id="D1007", allergens=["gluten"])
+
+
+def test_limits_cover_whole_cart(db):
+    u = identity()
+    call(u, "add_to_cart", dish_id="D1016", max_price=400)
+    with pytest.raises(HTTPException):
+        call(u, "add_to_cart", dish_id="D1007")
+    u = identity()
+    call(u, "add_to_cart", dish_id="D1016", allergens=["dairy"])
+    with pytest.raises(HTTPException):
+        call(u, "add_to_cart", dish_id="D1020")
+    assert call(u, "view_cart").total == 228

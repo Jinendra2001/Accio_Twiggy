@@ -73,15 +73,21 @@ def snapshot(conn, user, items, *, strict=True):
     if r.city != p["city"]:
         cart.conflicts.append("Outside your city")
     km = distance(r, destination(conn, p))
+    caps = [line["rules"].get("max_price") for line in items.values()]
+    exclusions = {tag for line in items.values() for tag in line["rules"]["allergens"]}
     for d in rows:
         entry = items[d.id]
         qty = entry["quantity"]
-        item = option(d, km, p, Constraints(**entry["rules"]), qty)
+        rules = Constraints(**entry["rules"])
+        rules.allergens = sorted(exclusions)
+        item = option(d, km, p, rules, qty)
         if item.reason:
             cart.conflicts.append(f"{d.id} conflicts with {item.reason}")
         cart.items.append(Line(**item.model_dump(), quantity=qty))
         cart.total += item.line_total
         cart.eta_minutes = max(cart.eta_minutes, item.eta_minutes)
+    if any(cap is not None and cart.total > cap for cap in caps):
+        cart.conflicts.append("Cart exceeds requested budget")
     if p["budget"] is not None and cart.total > p["budget"]:
         cart.conflicts.append("Cart exceeds profile budget")
     if strict and cart.conflicts:
@@ -126,12 +132,14 @@ def add_to_cart(conn, user, args: Edit) -> Cart:
             if "max_price" not in args.model_fields_set:
                 rules.max_price = old.max_price
             rules.veg_only = old.veg_only or rules.veg_only
+            if not replaced:
+                for field in ("max_eta_minutes", "max_prep_minutes", "min_spice", "max_spice"):
+                    if field not in args.model_fields_set:
+                        setattr(rules, field, getattr(old, field))
         if count > 100:
             raise HTTPException(422, "At most 100 per dish")
         items[key] = {"quantity": count, "rules": rules.model_dump()}
     result = snapshot(conn, user, items, strict=not removing)
-    if not removing and args.max_price is not None and result.total > args.max_price:
-        raise HTTPException(409, "Cart exceeds requested budget")
     save(conn, user, items)
     result.version += 1
     return result

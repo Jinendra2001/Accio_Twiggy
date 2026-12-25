@@ -101,6 +101,11 @@ class Genie:
                 "Your order is " + order["status"].lower().replace("_", " ") + ".",
                 order=order,
             )
+        if act == "unknown_allergy":
+            return message(
+                "blocked",
+                "I can’t verify that allergy from the available menu tags. I’ve left your cart unchanged.",
+            )
         if act == "clarify":
             return message("clarify", "What sounds good right now, a cuisine or a particular dish?")
         if act == "preview":
@@ -125,7 +130,9 @@ class Genie:
                     return message(
                         "clarify", "How many portions would you like, between 1 and 100?"
                     )
-                changes = {"max_price": plan.budget} if plan.budget else {}
+                changes = dict(plan.params)
+                if plan.budget:
+                    changes["max_price"] = plan.budget
                 if plan.budget and plan.budget < quantity * line["price"]:
                     return message(
                         "blocked",

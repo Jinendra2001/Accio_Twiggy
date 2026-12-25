@@ -62,3 +62,13 @@ def test_swap(db, chat):
     result = send("Choose " + r["choices"][0]["id"])
     assert result["preview"]["items"][0]["spice_level"] < 3
     assert not count(db, uid)
+
+
+def test_guarded_edits(db, chat):
+    uid, send = chat
+    call(uid, "add_to_cart", dish_id="D1020")
+    assert send("I am allergic to sesame")["kind"] == "blocked"
+    assert send("make it two without dairy")["kind"] == "blocked"
+    assert call(uid, "view_cart").items[0].quantity == 1
+    assert send("don't cancel my order")["kind"] == "clarify"
+    assert count(db, uid) == 0

@@ -8,6 +8,8 @@ from dotenv import load_dotenv
 from sqlalchemy.engine import make_url
 
 load_dotenv()
+# Keep integration tests offline even on a machine configured for live inference.
+os.environ.pop("GENIE_MODEL", None)
 test_url = os.getenv("TEST_DATABASE_URL", "")
 if test_url:
     name = make_url(test_url).database
