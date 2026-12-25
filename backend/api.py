@@ -8,11 +8,13 @@ from backend import (
     search,  # noqa: F401
     service,
     tracking,  # noqa: F401
+    transport,
 )
 from backend.catalog import Dish, Restaurant
 from backend.db import dishes, engine, restaurants
 
-app = FastAPI(title="Twiggy Genie", version="1.0")
+app = FastAPI(title="Twiggy Genie", version="1.0", lifespan=transport.lifespan)
+app.router.routes.append(transport.route)
 
 
 class Listing(Restaurant):
