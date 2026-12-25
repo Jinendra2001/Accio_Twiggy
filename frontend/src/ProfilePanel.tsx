@@ -100,7 +100,7 @@ export function ProfilePanel({
       }
       onClose={close}
     >
-      <form onSubmit={submit}>
+      <form key={mode} onSubmit={submit}>
         {mode === "profile" ? (
           <>
             <label>
