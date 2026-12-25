@@ -1,5 +1,6 @@
 """Policy and conversation orchestration, executed through an authenticated MCP client."""
 
+from backend import model
 from backend.client import ToolError, call
 from backend.interpret import interpret
 from backend.search import Constraints
@@ -36,6 +37,7 @@ class Genie:
         self.state = state
         self.emit = emit
         self.cart = None
+        self.usage = {"mode": "local"}
 
     async def tool(self, name, **params):
         await self.emit({"type": "tool", "name": name})
@@ -61,7 +63,7 @@ class Genie:
             result = message("blocked", str(exc))
         if self.cart is not None:
             result["cart"] = self.cart
-        return result
+        return {**result, **self.usage}
 
     async def turn(self, text):
         plan = interpret(text)
@@ -177,7 +179,14 @@ class Genie:
 
     async def search(self, text, q, auto, replace=None):
         self.state.pop("offer", None)
-        data = await self.tool("search_restaurants", **q)
+        if model.configured() and replace is None:
+            try:
+                data, q, self.usage = await model.discover(text, q, self.tool)
+            except Exception:  # noqa: BLE001 - fall back to deterministic, read-only search
+                self.usage = {"mode": "fallback"}
+                data = await self.tool("search_restaurants", **q)
+        else:
+            data = await self.tool("search_restaurants", **q)
         picks = suggestions(data)
         if not picks:
             reason = data["reason"]
