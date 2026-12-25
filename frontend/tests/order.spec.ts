@@ -89,3 +89,28 @@ test("identity and recovery", async ({ page }) => {
   await say(page, "make it two");
   await expect(page.getByText(/Which dish/)).toBeVisible();
 });
+
+test("keyboard recovery and starting over with a pending preview", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Account and preferences" }),
+  ).toBeEnabled();
+  const box = page.getByLabel("Message Genie");
+  await box.fill("Order from Spice House 7, whatever they recommend");
+  await box.press("Enter");
+  await expect(page.getByText(/couldn’t find that/)).toBeVisible();
+  await say(page, "Order something spicy under 300 in 30 minutes, no peanuts");
+  await expect(
+    page.getByRole("button", { name: /Place order/ }),
+  ).toBeInViewport({ ratio: 0.98 });
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(page.getByText("Try asking")).toBeVisible();
+  await say(page, "yes");
+  await expect(page.getByText(/no current preview/)).toBeVisible();
+  await page.getByRole("button", { name: "Orders", exact: true }).click();
+  await expect(page.getByText("No orders yet")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
