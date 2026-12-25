@@ -7,6 +7,7 @@ from backend import (
     checkout,  # noqa: F401
     search,  # noqa: F401
     service,
+    tracking,  # noqa: F401
 )
 from backend.catalog import Dish, Restaurant
 from backend.db import dishes, engine, restaurants
