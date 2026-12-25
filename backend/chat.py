@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
 
-from backend.auth import Input, bearer, decode
+from backend.auth import Input, actor, bearer, decode
 from backend.client import connect
 from backend.db import conversations, engine
 from backend.genie import Genie
@@ -81,3 +81,11 @@ async def chat(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
+
+
+@router.delete("/api/chat")
+def reset_chat(uid: str = Depends(actor)):
+    """Drop unconfirmed chat decisions. Keep the cart and stored orders."""
+    with engine.begin() as c:
+        c.execute(conversations.delete().where(conversations.c.user_id == uid))
+    return {"reset": True}

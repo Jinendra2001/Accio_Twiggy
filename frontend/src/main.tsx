@@ -470,6 +470,19 @@ function App() {
       setBusy(false);
     }
   };
+  async function resetChat() {
+    setBusy(true);
+    try {
+      await request("chat", undefined, "DELETE");
+      history([]);
+      draft("");
+      await refresh();
+    } catch (e) {
+      handle(e);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function cancel(id: string) {
     try {
       await request("tools/cancel_order", { order_id: id });
@@ -554,11 +567,7 @@ function App() {
                   <Sparkles size={16} />
                   Genie chat
                 </span>
-                <button
-                  disabled={busy}
-                  className="quiet"
-                  onClick={() => history([])}
-                >
+                <button disabled={busy} className="quiet" onClick={resetChat}>
                   <RotateCcw size={15} />
                   New chat
                 </button>

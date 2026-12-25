@@ -89,3 +89,13 @@ def test_exact_and_relaxed_search(db, chat):
 
     assert send("yes")["kind"] == "offer"
     assert count(db, uid) == 0 and not call(uid, "view_cart").items
+
+
+def test_new_chat_forgets_consent(db, chat):
+    uid, send = chat
+    from backend.chat import reset_chat
+
+    assert send("Order chole bhature from Dosa House 41")["kind"] == "confirm"
+    reset_chat(uid)
+    assert send("yes")["kind"] == "clarify"
+    assert call(uid, "view_cart").items and count(db, uid) == 0
