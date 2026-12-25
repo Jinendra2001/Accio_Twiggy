@@ -130,7 +130,7 @@ Read the `twiggy_genie_v1/` members directly. Prefer JSON for loading. The CSV v
 3. “Haan, par ek kam kar do.” Reduce quantity to eight, recalculate ₹1,824 and require a fresh preview. One clear yes now creates exactly one order. Separately complete the nine-item flow with two approvals.
 4. Repeat with a web preview followed by an edit from MCP Inspector. Reject the stale approval. Test simultaneous placement, replay, expired IDs, another user's token and two previews of the same version.
 
-**Bengaluru, R019, Royal Co 19.** Two Schezwan Fried Rice servings on `D0453` cost ₹456 and take 30 minutes to prepare. `D0452` costs ₹572 for two and takes 15 minutes. `D0455` costs ₹572 for two and takes 20. For ₹500 and a 20-minute prep allowance, ask whether to add ₹72 or allow 10 extra minutes. For delivery requests, include travel separately. All three list soy.
+**Bengaluru, R019, Royal Co 19.** Two Schezwan Fried Rice servings on `D0453` cost ₹456 and take 30 minutes to prepare. `D0452` costs ₹572 for two and takes 15 minutes. `D0455` costs ₹572 for two and takes 20. For ₹500 and a 20-minute prep allowance, none of these three exact-label rows fit. A separate listing, D0459 Schezwan Fried Rice (Special), costs ₹456 for two and takes 18 minutes. Offer that variant with consent before asking for ₹72 more or 10 extra minutes. For delivery requests, include travel separately. All four list soy.
 
 ### Evaluation plan
 

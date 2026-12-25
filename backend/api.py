@@ -1,7 +1,11 @@
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import select, text
 
-from backend import auth
+from backend import (
+    auth,
+    search,  # noqa: F401
+    service,
+)
 from backend.catalog import Dish, Restaurant
 from backend.db import dishes, engine, restaurants
 
@@ -47,3 +51,4 @@ def catalog_menu(restaurant_id: str):
 
 
 app.include_router(auth.router)
+app.include_router(service.router)

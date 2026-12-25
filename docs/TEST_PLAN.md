@@ -7,7 +7,7 @@ The [v1 case map and checkout examples](DATASET_REVIEW.md) cover the 40 supplied
 | Archive | Original plus malformed, duplicate-ID and orphan fixtures | 120 restaurants, 25 dishes each, 40 intents. Reject broken references. Preserve zero spice and repeated names. |
 | Storage | Migrate, seed twice, fail a bad import | Stable IDs and prices, 3,000 dishes, no partial writes |
 | HTTP | Look up R001 and R041 | D0001 reachable and both Chole Bhature variants preserved |
-| Selection | R019, two servings, ₹500 and 20 minutes prep | No single variant meets both limits. Never combine attributes across rows. |
+| Selection | R019, two servings, ₹500 and 20 minutes prep | No exact-label row meets both limits. Partial search finds D0459 (Special). Preserve its separate ID. |
 | Travel | Case 1 with city-only profile, then explicit location | At the proposed 20 km/h fallback, 4 of 22 candidates arrive within 30 minutes. Verify recalculation after address changes. |
 | Availability | Cases 5, 6, 10, 15, 20, 29, 34, 40 | Name the unavailable request, retain exclusions and ask before substituting. No unapproved write. |
 | Allergy and diet | D0451, D0056 and D0114 with and without blocked tags, including eggetarian and multiple exclusions | Matching cart and checkout constraints via chat and direct MCP. Reject conflicts even with an explicit ID. |
