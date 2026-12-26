@@ -38,7 +38,7 @@ async def tools():
     return schemas()
 
 
-@server.call_tool(validate_input=False)
+@server.call_tool(validate_input=True)
 async def call_tool(name, arguments):
     if name not in operations:
         raise ValueError("Unknown tool")

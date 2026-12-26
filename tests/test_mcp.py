@@ -2,6 +2,31 @@ import httpx
 import pytest
 
 
+async def test_mcp_rejects_bad_arguments_before_dispatch(monkeypatch):
+    from unittest.mock import Mock
+
+    from backend import transport
+    from backend.api import app
+    from backend.auth import token_for
+    from backend.client import connect
+
+    dispatch = Mock(side_effect=AssertionError("Invalid call reached commerce service"))
+    monkeypatch.setattr(transport, "invoke", dispatch)
+    async with (
+        app.router.lifespan_context(app),
+        connect(token_for("schema-test").token, transport=httpx.ASGITransport(app=app)) as s,
+    ):
+        for tool, params in (
+            ("add_to_cart", {"dish_id": "D1007", "quantity": -1}),
+            ("add_to_cart", {"dish_id": "D1007", "quantity": "2"}),
+            ("view_cart", {"user_id": "someone-else"}),
+            ("place_order", {}),
+        ):
+            result = await s.call_tool(tool, arguments=params)
+            assert result.isError and "Input validation error" in result.content[0].text
+        dispatch.assert_not_called()
+
+
 async def test_mcp(db):
     from backend.api import app
     from backend.auth import token_for
