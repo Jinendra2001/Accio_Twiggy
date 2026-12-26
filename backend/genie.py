@@ -10,6 +10,21 @@ def message(kind, text, **values):
     return {"kind": kind, "text": text, **values}
 
 
+def refine(previous, updates):
+    """New limits can revise earlier ones. Diet and tag exclusions stay binding."""
+    result = {**previous, **updates}
+    if previous.get("allergens"):
+        result["allergens"] = sorted(set(previous["allergens"] + updates.get("allergens", [])))
+    if previous.get("diet"):
+        diets = [None, "nonveg", "eggetarian", "veg", "jain"]
+        result["diet"] = max(previous["diet"], updates.get("diet"), key=diets.index)
+    if "min_spice" in updates and "max_spice" not in updates:
+        result.pop("max_spice", None)
+    if "max_spice" in updates and "min_spice" not in updates:
+        result.pop("min_spice", None)
+    return result
+
+
 def choose_line(cart, target):
     lines = cart["items"]
     if target:
@@ -106,6 +121,8 @@ class Genie:
                 order=placed,
             )
         if act == "decline":
+            self.state.pop("offer", None)
+            self.state.pop("search", None)
             return message("decline", "I’ve stopped checkout. Your cart is still here.")
         if act in ("track", "cancel"):
             if not self.state.get("order"):
@@ -168,11 +185,12 @@ class Genie:
             if q.pop("milder", False):
                 if not line["spice_level"]:
                     return message("blocked", "That’s already the mildest spice level.")
-                q["max_spice"] = line["spice_level"] - 1
+                q.update(min_spice=0, max_spice=line["spice_level"] - 1)
             if q.pop("hotter", False):
                 if line["spice_level"] == 5:
                     return message("blocked", "That’s already the highest spice level.")
-                q["min_spice"] = line["spice_level"] + 1
+                q.update(min_spice=line["spice_level"] + 1, max_spice=5)
+            q = refine(line["rules"], q)
             q.update(quantity=line["quantity"], restaurant_id=cart["restaurant_id"])
             return await self.search(text, q, False, replace=line["id"])
         if act == "pick":
@@ -181,8 +199,21 @@ class Genie:
                 return message(
                     "clarify", "Those options are out of date. What should I search for now?"
                 )
+            updated = refine(offer["filters"], plan.params)
+            offer["filters"] = updated
+            if not offer.get("replace"):
+                self.state["search"] = {"filters": updated, "version": cart["version"]}
             return await self.add(plan.target, offer)
-        return await self.search(text, plan.params, plan.auto and not cart["items"])
+        prior = self.state.get("search", {})
+        filters = plan.params
+        if prior.get("version") == cart["version"]:
+            old_filters = prior["filters"]
+            if any(k in filters for k in ("query", "cuisine", "restaurant_id", "restaurant_name")):
+                old_filters = {
+                    k: v for k, v in old_filters.items() if k in Constraints.model_fields
+                }
+            filters = refine(old_filters, filters)
+        return await self.search(text, filters, plan.auto and not cart["items"])
 
     async def add(self, key, offer):
         q = offer["filters"]
@@ -201,6 +232,8 @@ class Genie:
 
     async def search(self, text, q, auto, replace=None):
         self.state.pop("offer", None)
+        if not replace:
+            self.state["search"] = {"filters": q, "version": self.cart["version"]}
         if text and model.configured() and replace is None:
             try:
                 data, q, self.usage = await model.discover(text, q, self.tool)

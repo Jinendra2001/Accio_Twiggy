@@ -99,3 +99,38 @@ def test_new_chat_forgets_consent(db, chat):
     reset_chat(uid)
     assert send("yes")["kind"] == "clarify"
     assert call(uid, "view_cart").items and count(db, uid) == 0
+
+
+def test_refinement_preserves_dish_and_limits(db, chat):
+    uid, send = chat
+    assert send("Find chole bhature from R041 under ₹300, no peanuts")["kind"] == "offer"
+    result = send("also no soy")
+    assert result["kind"] == "offer"
+    assert all(
+        "Chole Bhature" in d["name"] and d["price"] < 300 and d["restaurant_id"] == "R041"
+        for d in result["choices"]
+    )
+    assert send("Choose D1007 without gluten")["kind"] == "blocked"
+    assert send("Choose D1007")["kind"] == "blocked"
+    assert not call(uid, "view_cart").items
+    assert send("yes")["kind"] == "clarify"
+    assert count(db, uid) == 0
+
+
+def test_edit_limits_cannot_disappear(db, chat):
+    uid, send = chat
+    assert send("Order chole bhature from R041 under ₹300")["kind"] == "confirm"
+    assert send("yes but make it two under ₹400")["kind"] == "blocked"
+    assert send("make it two within 1 minute")["kind"] == "blocked"
+    assert send("make it two, my new budget is ₹500")["preview"]["total"] == 456
+    assert send("make it two, Jain only")["kind"] == "blocked"
+    assert send("yes")["kind"] == "clarify"
+    assert count(db, uid) == 0
+
+
+def test_swap_retains_line_constraints(db, chat):
+    uid, send = chat
+    call(uid, "add_to_cart", dish_id="D1007", allergens=["dairy"], max_price=250)
+    result = send("swap chole bhature for paneer")
+    assert result["kind"] == "blocked"
+    assert call(uid, "view_cart").items[0].id == "D1007"

@@ -84,6 +84,39 @@ def food(text):
     return ""
 
 
+def limits(text):
+    """Apply the same explicit restrictions to searches, picks and cart edits."""
+    q = {}
+    tags = exclusions(text)
+    if tags:
+        q["allergens"] = tags
+    if "jain" in text:
+        q["diet"] = "jain"
+    elif "eggetarian" in text:
+        q["diet"] = "eggetarian"
+    elif re.search(r"\b(vegetarian|veg|shakahari)\b", text) and not re.search(r"non[- ]?veg", text):
+        q["diet"] = "veg"
+    if re.search(r"\b(mild|not spicy|no spice|kam teekha)\b", text):
+        q["max_spice"] = 2
+    elif not re.search(r"\b(less|more) spicy\b", text) and re.search(
+        r"\b(spicy|teekha|teekhi|tikha|chatpata)\b", text
+    ):
+        q["min_spice"] = 4
+    money = re.search(
+        r"\b(under|below|less than|up to|at most|budget(?: of)?|within|max)\s*(?:₹|rs\.?)?\s*(\d+)(?!\s*min)\b",
+        text,
+    )
+    hindi = re.search(r"₹?\s*(\d+)\s*(?:rupees |rs )?(?:ke andar|tak)", text)
+    if money:
+        q["max_price"] = max(0, int(money[2]) - int(money[1] in ("under", "below", "less than")))
+    elif hindi:
+        q["max_price"] = int(hindi[1])
+    eta = re.search(r"(\d+)\s*(?:min|minute)", text)
+    if eta:
+        q["max_prep_minutes" if "prep" in text else "max_eta_minutes"] = int(eta[1])
+    return q
+
+
 def interpret(raw: str) -> Plan:
     text = normalize(raw)
     if re.fullmatch(
@@ -101,7 +134,10 @@ def interpret(raw: str) -> Plan:
         return Plan("track")
     if re.search(r"\b(allergic|allergy|anaphylaxis)\b", text) and not exclusions(text):
         return Plan("unknown_allergy")
-    if re.search(r"\b(preview|checkout|check out|review order)\b", text):
+    if re.fullmatch(
+        r"(?:please )?(?:preview|checkout|check out|review)(?: (?:my |the )?(?:order|cart))?(?: please)?",
+        text,
+    ):
         return Plan("preview")
     if re.fullmatch(r"(?:view |show |show my |my )?cart", text):
         return Plan("cart")
@@ -111,19 +147,22 @@ def interpret(raw: str) -> Plan:
         r"\b(?:my )?(?:new |update |increase |change )budget (?:is |to )?₹?\s*(\d+)", text
     )
     budget = int(change[1]) if change else None
+    q = limits(text)
+    if budget is not None:
+        q["max_price"] = budget
     if re.search(r"\b(remove|delete|take out|hatao)\b", text):
         return Plan("remove", target=target or food(text))
     if re.search(r"\b(swap|replace|less spicy|milder|more spicy)\b", text):
         left, _, right = text.partition(" for ")
         if not right:
             left, _, right = text.partition(" with ")
-        params = {"query": food(right)} if food(right) else {}
+        params = q
+        if food(right):
+            params["query"] = food(right)
         if "less spicy" in text or "milder" in text:
             params["milder"] = True
         if "more spicy" in text:
             params["hotter"] = True
-        if exclusions(text):
-            params["allergens"] = exclusions(text)
         return Plan("swap", params, target or food(left))
     n = re.search(
         r"\b(?:make (?:that|it)|set(?: d\d{4})? to|change (?:it )?to|quantity|actually)\s+("
@@ -134,39 +173,15 @@ def interpret(raw: str) -> Plan:
     if n or re.search(r"\b(one less|one more|ek kam|ek aur|reduce by one)\b", text):
         return Plan(
             "set" if n else "delta",
-            params={"allergens": exclusions(text)} if exclusions(text) else {},
+            params=q,
             target=target,
             amount=number(n[1]) if n else (1 if "more" in text or "aur" in text else -1),
             budget=budget,
         )
     if target:
-        return Plan("pick", target=target)
-    q = {}
-    tags = exclusions(text)
-    if tags:
-        q["allergens"] = tags
-    if "jain" in text:
-        q["diet"] = "jain"
-    elif "eggetarian" in text:
-        q["diet"] = "eggetarian"
-    elif re.search(r"\b(vegetarian|veg|shakahari)\b", text) and not re.search(r"non[- ]?veg", text):
-        q["diet"] = "veg"
-    if re.search(r"\b(mild|not spicy|no spice|kam teekha)\b", text):
-        q["max_spice"] = 2
-    elif re.search(r"\b(spicy|teekha|teekhi|tikha|chatpata)\b", text):
-        q["min_spice"] = 4
-    money = re.search(
-        r"\b(under|below|less than|up to|at most|budget(?: of)?|within|max)\s*(?:₹|rs\.?)?\s*(\d+)(?!\s*min)\b",
-        text,
-    )
-    hindi = re.search(r"₹?\s*(\d+)\s*(?:rupees |rs )?(?:ke andar|tak)", text)
-    if money:
-        q["max_price"] = max(0, int(money[2]) - int(money[1] in ("under", "below", "less than")))
-    elif hindi:
-        q["max_price"] = int(hindi[1])
-    eta = re.search(r"(\d+)\s*(?:min|minute)", text)
-    if eta:
-        q["max_prep_minutes" if "prep" in text else "max_eta_minutes"] = int(eta[1])
+        return Plan("pick", params=q, target=target)
+    if re.search(r"\b(preview|checkout|check out|review order)\b", text):
+        return Plan("clarify")
     restaurant = re.search(r"\br\d{3}\b", text)
     named = re.search(r"(?:\bfrom\s+|^)([a-z]+ [a-z]+ \d{1,3})\b", text)
     if restaurant:
