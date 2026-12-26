@@ -84,6 +84,21 @@ def food(text):
     return ""
 
 
+def unknown_allergy(text):
+    """A recognized tag must not hide an unsupported one in the same allergy list."""
+    if re.search(r"\b(?:allergic|allergies|allergy|anaphylaxis)\b", text) and not exclusions(text):
+        return True
+    known = r"\b(?:" + "|".join(ALLERGENS.values()) + r"|nuts?)\b"
+    for clause in re.findall(r"\b(?:allergic to|allergy to|allergies?:?)\s+([^.;!?]+)", text):
+        listing = re.split(
+            r"\b(?:please|order|find|show|get|under|within|budget|i am|i want)\b", clause
+        )[0]
+        rest = re.sub(known, "", listing)
+        if re.sub(r"\b(?:and|or|also|both|to|the)\b|[\s,&/]", "", rest):
+            return True
+    return False
+
+
 def limits(text):
     """Apply the same explicit restrictions to searches, picks and cart edits."""
     q = {}
@@ -96,7 +111,9 @@ def limits(text):
         q["diet"] = "eggetarian"
     elif re.search(r"\b(vegetarian|veg|shakahari)\b", text) and not re.search(r"non[- ]?veg", text):
         q["diet"] = "veg"
-    if re.search(r"\b(mild|not spicy|no spice|kam teekha)\b", text):
+    if re.search(r"\b(no spice|zero spice|no chilli|no chili)\b", text):
+        q["max_spice"] = 0
+    elif re.search(r"\b(mild(?:ly)?|(?:not|isn['’]t)(?: too)? spicy|kam teekha)\b", text):
         q["max_spice"] = 2
     elif not re.search(r"\b(less|more) spicy\b", text) and re.search(
         r"\b(spicy|teekha|teekhi|tikha|chatpata)\b", text
@@ -132,8 +149,10 @@ def interpret(raw: str) -> Plan:
         return Plan("clarify")
     if re.search(r"\b(track|status|where is)\b", text):
         return Plan("track")
-    if re.search(r"\b(allergic|allergy|anaphylaxis)\b", text) and not exclusions(text):
+    if unknown_allergy(text):
         return Plan("unknown_allergy")
+    if re.search(r"\bvegan\b", text):
+        return Plan("unsupported_diet")
     if re.fullmatch(
         r"(?:please )?(?:preview|checkout|check out|review)(?: (?:my |the )?(?:order|cart))?(?: please)?",
         text,
@@ -197,9 +216,11 @@ def interpret(raw: str) -> Plan:
             break
 
     # Exclusions are restrictions, never search terms.
-    subject = re.split(r"[,;]|\b(?:without|no|allergic to|avoid|excluding)\b", text)[0]
-    if food(subject):
-        q["query"] = food(subject)
+    for clause in re.split(r"[,;.!?]", text):
+        subject = re.split(r"\b(?:without|no|allergic to|avoid|excluding)\b", clause)[0]
+        if food(subject):
+            q["query"] = food(subject)
+            break
     qty = re.search(
         r"\b(?:for |order |add |get |se |^)(?:me )?(" + NUM + r")\b(?!\s*(?:min|ke andar|rupees))",
         text,

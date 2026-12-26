@@ -68,6 +68,8 @@ def test_guarded_edits(db, chat):
     uid, send = chat
     call(uid, "add_to_cart", dish_id="D1020")
     assert send("I am allergic to sesame")["kind"] == "blocked"
+    assert send("Allergic to soy and sesame. Order jeera rice")["kind"] == "blocked"
+    assert send("Order vegan rice")["kind"] == "blocked"
     assert send("make it two without dairy")["kind"] == "blocked"
     assert call(uid, "view_cart").items[0].quantity == 1
     assert send("don't cancel my order")["kind"] == "clarify"

@@ -45,3 +45,18 @@ def test_constraints():
     }
     assert interpret("Chinese, no soy or peanuts").params["allergens"] == ["peanut", "soy"]
     assert interpret("make it nine. My new budget is ₹2,100").budget == 2100
+
+
+@pytest.mark.parametrize("phrase", ["isn't spicy", "mildly spicy", "not too spicy", "isn’t spicy"])
+def test_mild_never_reverses_to_hot(phrase):
+    assert interpret("Find food that " + phrase).params == {"max_spice": 2}
+
+
+def test_exclusions_before_food_and_mixed_allergens():
+    assert interpret("No peanuts, order jeera rice from R041").params["query"] == "jeera rice"
+    assert interpret("Allergic to soy and peanuts. Order rice").params["allergens"] == [
+        "peanut",
+        "soy",
+    ]
+    assert interpret("Allergic to peanuts and sesame. Order rice").action == "unknown_allergy"
+    assert interpret("Order vegan rice").action == "unsupported_diet"

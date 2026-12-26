@@ -200,6 +200,8 @@ class Genie:
                 "Your order is " + order["status"].lower().replace("_", " ") + ".",
                 order=order,
             )
+        if act == "unsupported_diet":
+            return message("blocked", "The menu has no vegan tag. I can’t verify a vegan meal.")
         if act == "unknown_allergy":
             return message(
                 "blocked",
