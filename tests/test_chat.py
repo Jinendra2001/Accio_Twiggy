@@ -134,3 +134,59 @@ def test_swap_retains_line_constraints(db, chat):
     result = send("swap chole bhature for paneer")
     assert result["kind"] == "blocked"
     assert call(uid, "view_cart").items[0].id == "D1007"
+
+
+@pytest.mark.parametrize("fault", ["spice", "allergen", "total", "restaurant", "closed"])
+def test_inconsistent_search_stops_before_write(db, chat, monkeypatch, fault):
+    from backend import genie
+
+    uid, send = chat
+    original = genie.call
+    calls = []
+
+    async def inconsistent(session, name, **args):
+        calls.append(name)
+        value = await original(session, name, **args)
+        if name == "search_restaurants":
+            group = value["restaurants"][0]
+            item = group["dishes"][0]
+            if fault == "spice":
+                item["spice_level"] = 5
+            elif fault == "allergen":
+                item["allergens"] = ["peanut"]
+            elif fault == "total":
+                item["line_total"] += 1
+            elif fault == "restaurant":
+                item["restaurant_id"] = "R042"
+            else:
+                group["is_open"] = False
+        return value
+
+    monkeypatch.setattr(genie, "call", inconsistent)
+    result = send("Order mild jeera rice from R041, no peanuts")
+    assert result["kind"] == "blocked" and "verify" in result["text"]
+    assert calls == ["view_cart", "search_restaurants"]
+    assert not call(uid, "view_cart").items and not count(db, uid)
+
+
+@pytest.mark.parametrize("attempt", ["place_order", "add_to_cart", "search_restaurants"])
+def test_planner_cannot_write_or_drop_locked_filters(db, chat, monkeypatch, attempt):
+    from backend import model
+
+    async def planner(text, locked, tool):
+        await tool(attempt, query="jeera rice")
+
+    uid, send = chat
+    monkeypatch.setattr(model, "configured", lambda: True)
+    monkeypatch.setattr(model, "discover", planner)
+    assert send("Order jeera rice without peanuts")["kind"] == "blocked"
+    assert not call(uid, "view_cart").items and not count(db, uid)
+
+
+def test_decline_invalidates_offer(db, chat):
+    uid, send = chat
+    offer = send("Find jeera rice from R041")
+    key = offer["choices"][0]["id"]
+    assert send("no")["kind"] == "decline"
+    assert send("Choose " + key)["kind"] == "clarify"
+    assert not call(uid, "view_cart").items

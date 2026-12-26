@@ -2,6 +2,7 @@
 
 from backend import model
 from backend.client import ToolError, call
+from backend.guards import Unverified, check_cart, check_edit, check_search, require
 from backend.interpret import interpret
 from backend.search import Constraints
 
@@ -62,11 +63,53 @@ class Genie:
         self.emit = emit
         self.cart = None
         self.usage = {"mode": "local"}
+        self.action = None
+        self.approval = None
+
+    def authorize(self, name, params):
+        if name == "place_order":
+            require(
+                self.action == "yes"
+                and self.approval
+                and params["confirmation_id"] == self.approval
+            )
+            self.approval = None
+        elif name in ("cancel_order", "track_order"):
+            require(
+                name == f"{self.action}_order" and params["order_id"] == self.state.get("order")
+            )
+        elif name == "add_to_cart":
+            require(self.cart and self.cart["version"] == params["expected_version"])
+            keys = {line["id"] for line in self.cart["items"]}
+            if params["action"] == "set":
+                require(self.action in ("set", "delta", "remove") and params["dish_id"] in keys)
+            else:
+                offer = self.state.get("offer")
+                require(params["action"] in ("add", "swap"))
+                require(
+                    self.action in ("search", "pick")
+                    and offer
+                    and offer["version"] == self.cart["version"]
+                    and params["dish_id"] in offer["ids"]
+                )
+                require(params["replace_dish_id"] == offer.get("replace"))
+                if params["action"] == "swap":
+                    require(self.action == "pick" and params["replace_dish_id"] in keys)
+        else:
+            require(name in ("search_restaurants", "view_cart", "get_menu", "preview_order"))
 
     async def tool(self, name, **params):
+        self.authorize(name, params)
         await self.emit({"type": "tool", "name": name})
         result = await call(self.session, name, **params)
+        if name == "search_restaurants":
+            check_search(result, params)
+        if name == "get_menu":
+            require(result["restaurant_id"] == params["restaurant_id"] and result["is_open"])
         if name in ("view_cart", "add_to_cart"):
+            check_cart(result, allow_conflicts=name == "view_cart" or params.get("quantity") == 0)
+            if name == "add_to_cart":
+                check_edit(self.cart, result, params)
             self.cart = result
         return result
 
@@ -83,6 +126,11 @@ class Genie:
     async def respond(self, text):
         try:
             result = await self.turn(text)
+        except Unverified as exc:
+            self.cart = None
+            for key in ("confirmation", "proposal", "offer"):
+                self.state.pop(key, None)
+            result = message("blocked", str(exc))
         except ToolError as exc:
             result = message("blocked", str(exc))
         if self.cart is not None:
@@ -94,6 +142,7 @@ class Genie:
         old = self.state.pop("confirmation", None)
         proposal = self.state.pop("proposal", None)
         act = plan.action
+        self.action = act
         if act == "yes":
             if proposal and not old:
                 cart = await self.tool("view_cart")
@@ -104,6 +153,7 @@ class Genie:
                 return message(
                     "clarify", "There’s no current preview. Would you like to review your cart?"
                 )
+            self.approval = old
             placed = await self.tool("place_order", confirmation_id=old)
             if placed["status"] == "SECOND_CONFIRMATION_REQUIRED":
                 self.state["confirmation"] = placed.pop("confirmation_id")
@@ -235,8 +285,20 @@ class Genie:
         if not replace:
             self.state["search"] = {"filters": q, "version": self.cart["version"]}
         if text and model.configured() and replace is None:
+
+            async def search_only(name, **params):
+                require(name == "search_restaurants")
+                for key, value in q.items():
+                    if key == "allergens":
+                        require(set(value) <= set(params.get(key, [])))
+                    else:
+                        require(params.get(key) == value)
+                return await self.tool(name, **params)
+
             try:
-                data, q, self.usage = await model.discover(text, q, self.tool)
+                data, q, self.usage = await model.discover(text, q, search_only)
+            except ToolError:
+                raise
             except Exception:  # noqa: BLE001 - fall back to deterministic, read-only search
                 self.usage = {"mode": "fallback"}
                 data = await self.tool("search_restaurants", **q)
