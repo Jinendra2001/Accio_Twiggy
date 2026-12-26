@@ -1,7 +1,7 @@
 # Twiggy Genie progress
 
-**Snapshot · 25 December 2026, IST**
-**Current phase · Local application verified. Public release and live-model trials pending.**
+**Snapshot · 26 December 2026, IST**
+**Current phase · Guardrails verified on the Mac and in Linux CI. Public release and live-model trials pending.**
 **Next task · Validate the optional search agent on novel requests with an authorized provider and explicit cost limits.**
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT_SPEC.md](PROJECT_SPEC.md) before working. This file records observed progress and the next action. Update it at the end of each implementation session.
@@ -80,6 +80,14 @@ The original 24 December backend target slipped. Prioritize a complete authentic
 ## Session records
 
 Append one dated entry per work session. Keep the latest next task and blockers at the top.
+
+### 26 December · Agent and MCP validation
+
+- On `feature/genie-validation`, enabled MCP SDK argument checks ahead of the shared Pydantic service. Added guards for repeated constraints, allowed actions, selected dish IDs, cart changes, verified totals, consent stages and receipts. M3, M4 and M5 are covered by the expanded regression suite. The ranking and commerce logic still use the same underlying catalog.
+- `sh scripts/local.sh check` passed Ruff, Alembic comparison and 83 tests. The dedicated test database was used. The first browser run exposed the old restaurant filter carrying over to a new order. Fixed in `69b9d12`. A regression also verifies the user's allergen restrictions survive that change.
+- Started the temporary app with `GENIE_MODEL='' MCP_URL=http://127.0.0.1:8073/mcp sh scripts/local.sh run --port 8073`. Ran `WEB_URL=http://127.0.0.1:8073 BROWSER_ENGINE=webkit sh scripts/local.sh browser` and repeated with `BROWSER_ENGINE=chrome`. Six tests passed per engine after the fix.
+- Ran `sh scripts/local.sh eval --url http://127.0.0.1:8073 --output local-data/validation-results.json`. Saved the [local evidence](evals/results/guardrails-v1.json) from `69b9d12` and stopped the temporary server. The [GitHub Actions job](https://github.com/Jinendra2001/Accio_Twiggy/actions/runs/51940074616/job/160588395170) on `a8c14e6` passed all 83 tests in 28.34 s. Both environments passed the behavior checks for all 40 intents with zero reported violations. Eight requests had unavailable targets, leaving 32 that exercised all expectations.
+- The cloud workflow runs on relevant pushes to this feature branch. Its database and loopback API are temporary. No model provider was called. The code remains on the separate branch, with no production deployment or submission. Next, review the branch and trial the optional planner on novel requests once an authorized provider and cost limit are available.
 
 ### 25 December · Local implementation and verification
 

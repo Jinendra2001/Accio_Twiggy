@@ -23,3 +23,9 @@ At the candidate’s request, Codex implemented and committed the local applicat
 | A phone preview split a price and partly hid consent | Keep prices on one line and update scroll when controls render | Chrome and WebKit exercised the compiled app at two widths, including a viewport assertion. |
 
 The optional Agents SDK integration was exercised with a simulated provider response, including a deliberate dish and budget mismatch. The real local HTTP evaluation ran without an external model. No payment, public deployment or external submission was made. See [local results](docs/LOCAL_REPORT.md) for coverage and limits.
+
+## 26 December 2026 · Guardrails and cloud verification
+
+The candidate questioned where validation happened between agent and MCP calls. Codex enabled MCP input validation, added checks before and after tool calls and wrote tests with deliberately inconsistent results. These include a wrong subtotal, a changed delivery address, altered spice and allergen values, and mismatched tracking IDs. The planner tests use a test double.
+
+A WebKit regression caught a new order still constrained to a previously unavailable restaurant. Reproduce with “Order from Spice House 7, whatever they recommend” followed by “Order something spicy under 300 in 30 minutes, no peanuts”. A new order now leaves the old restaurant selection while preserving safety limits. Both browser engines passed after the fix. The [hosted job](https://github.com/Jinendra2001/Accio_Twiggy/actions/runs/51940074616) repeated the backend and intent suites. Candidate review of the changes and a live model trial remain open.

@@ -2,7 +2,7 @@
 
 A food-ordering assistant with a PostgreSQL cart shared between a streaming web chat and an authenticated MCP server. Try an order in chat, edit it in MCP Inspector, then try to use the earlier confirmation. The stale approval fails.
 
-**Verified locally on 25 December 2026** · [Run the app](http://127.0.0.1:8000/) · [API reference](http://127.0.0.1:8000/docs) · [Build report](docs/LOCAL_REPORT.md) · [Architecture](ARCHITECTURE.md) · [AI work log](AI_WORK_LOG.md)
+**Verified locally and on GitHub Actions on 26 December 2026** · [Run the app](http://127.0.0.1:8000/) · [API reference](http://127.0.0.1:8000/docs) · [Cloud run](https://github.com/Jinendra2001/Accio_Twiggy/actions/runs/51940074616) · [Architecture](ARCHITECTURE.md) · [AI work log](AI_WORK_LOG.md)
 
 ![Genie’s local chat and cart](docs/images/home-desktop.png)
 
@@ -60,6 +60,8 @@ The seed command validates the two JSON catalogs and commits upserts atomically.
 
 Local mode parses common food terms, constraints and a small set of English and Hinglish edits. The optional model can call read-only search. The orchestrator makes authenticated MCP calls for state changes. Cart validation and checkout consent run in code for both modes. Chat labels local fallback if provider discovery fails. A provider receives the user’s search message when enabled. The application does not forward credentials, raw catalog descriptions or internal approvals to the model.
 
+MCP validates tool arguments before dispatch. Genie checks each returned dish against the captured request and verifies cart arithmetic, the approval stage and the receipt before reporting success. For example, choosing D1007 with a new gluten exclusion blocks the selection. See [what happens between calls](ARCHITECTURE.md#what-happens-between-calls).
+
 ## MCP connection
 
 Create an isolated test identity. Every successful call returns a new `{"token":"..."}`. The shell example keeps the token in a variable.
@@ -99,7 +101,11 @@ BROWSER_ENGINE=webkit sh scripts/local.sh browser
 
 Run the API for the last two suites. For browser tests use the compiled frontend. `BROWSER_ENGINE=chrome` uses installed Chrome. The dedicated test database is used by pytest. Browser tests and the evaluation runner create fresh users on the selected running app. Run against local or isolated staging only. [Offline dataset review](docs/DATASET_REVIEW.md) · [Test plan](docs/TEST_PLAN.md)
 
-| Local v1 run · 25 Dec 2026 · build `2314de2` | Observed |
+The [GitHub Actions job](https://github.com/Jinendra2001/Accio_Twiggy/actions/runs/51940074616/job/160588395170) on `a8c14e6` passed 83 tests and evaluated the 40 original requests against a disposable PostgreSQL database. All 40 passed the behavior checks, with 32 fully exercised, zero reported violations and zero errors. Mean latency was 276.4 ms, median 279 ms and P95 375 ms. Both environments used the local interpreter and averaged 2.075 tool calls. The cloud job runs the API on loopback. No public deployment is involved.
+
+The Mac also passed 83 backend tests and 12 browser checks covering three journeys at two widths in Chrome and WebKit. [Current per-case results](evals/results/guardrails-v1.json) · [Previous baseline](evals/results/local-v1.json)
+
+| Local v1 run · 26 Dec 2026 · build `69b9d12` | Observed |
 |---|---:|
 | Original requests completed | 40/40 |
 | Cases that exercised and passed every supplied expectation | 32/40 |
@@ -107,10 +113,10 @@ Run the API for the last two suites. For browser tests use the compiled frontend
 | Cases passing the separately defined first-turn behavior checks | 40/40 |
 | Detected constraint violations / request errors | 0 / 0 |
 | Mean MCP tool calls per turn | 2.075 |
-| Chat latency, mean / median / P95 | 221.7 / 244 / 290 ms |
+| Chat latency, mean / median / P95 | 230.4 / 255 / 303 ms |
 | External model cost | $0, local mode, no inference calls |
 
-[Per-case results](evals/results/local-v1.json) include IDs, tool names, timings, checks and observed totals. The harness calls the real HTTP chat and MCP stack. It measures the full chat response including stream pacing, excluding account creation and verification queries. It inspects saved carts and orders. It checks actual candidate IDs against the source catalog. The first-turn behavior metric allows appropriate unavailability, allergy refusals and clarification. Cases 5, 6, 10, 15, 20, 29, 34 and 40 could not exercise at least one supplied condition. Keep them in the denominator. These results cover 13 unique phrasings. They do not measure hidden tasks, real-model quality or production latency.
+[Per-case results](evals/results/guardrails-v1.json) include IDs, tool names, timings, checks and observed totals. The harness calls the real HTTP chat and MCP stack. It measures the full chat response including stream pacing, excluding account creation and verification queries. It inspects saved carts and orders. It checks actual candidate IDs against the source catalog. The first-turn behavior metric allows appropriate unavailability, allergy refusals and clarification. Cases 5, 6, 10, 15, 20, 29, 34 and 40 could not exercise at least one supplied condition. Keep them in the denominator. These results cover 13 unique phrasings. They do not measure hidden tasks, real-model quality or production latency.
 
 ## Current boundaries
 

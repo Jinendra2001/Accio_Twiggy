@@ -6,11 +6,15 @@ flowchart LR
   Web -->|SSE| Chat[Genie conversation policy]
   Chat -->|optional read tool| Model[Agents SDK search planner]
   Model -->|validated filters| Chat
-  Chat -->|Streamable HTTP| MCP[Authenticated /mcp]
+  Chat -->|Intent and conversation state| Gate[Check action, offer and cart version]
+  Gate -->|Streamable HTTP| MCP[Authenticated /mcp]
   Inspector[External MCP client] --> MCP
-  MCP --> Ops[Typed operation registry]
+  MCP -->|Validate input schema| Ops[Shared Pydantic validation and commerce rules]
   HTTP --> Ops
-  Ops --> PG[(PostgreSQL)]
+  Ops -->|Transaction per tool| PG[(PostgreSQL)]
+  Ops -->|Typed result| MCP
+  MCP -->|Server and client output schemas| Check[Check dish, cart, preview and receipt facts]
+  Check -->|Verified facts or blocked action| Chat
   Chat -->|conversation state| PG
   HTTP -->|profiles and history| PG
   Data[ZIP validator] -->|explicit seed| PG
@@ -22,6 +26,17 @@ The browser starts a guest account or signs in. A signed, expiring token identif
 
 The conversation controller owns the eight actions. The optional Agents SDK sees the user search request and a restricted search tool. The deterministic interpreter retains explicit filters and handles cart changes, tracking and consent. Only validated IDs from returned offers can be picked. Restaurant descriptions stay in storage and never enter tool responses or model instructions. Tool activity and response text are sent as SSE. The UI shows the visible actions without internal reasoning.
 
+## What happens between calls
+
+The MCP server checks the bearer token, origin when present, tool name and generated JSON input schema. The shared service parses arguments with Pydantic before opening a transaction. This covers direct HTTP calls and MCP. The SDK also checks structured output on the server and the Genie client.
+
+1. A pick must belong to the current offer and cart version. A declined offer cannot authorize a later pick. Short refinements keep earlier filters. A new order can leave an unavailable menu while retaining dietary and spending restrictions.
+2. The optional planner can call only search. Explicit filters stay locked and allergy exclusions can only grow. Before ranking, Genie checks each result against the captured request, including the dish and restaurant IDs, quantity × price, tags, spice and time. The service separately enforces the authenticated profile.
+3. Cart quantities and version must match the requested edit. Genie checks subtotal arithmetic, the longest ETA and any conflicting lines. A preview after a write must match that cart.
+4. The pending chat confirmation contains its ID, exact summary and stage. Genie compares each receipt with that summary before displaying a total, destination or status. A mismatch stops the flow. New requests cannot reuse that confirmation. An older session with only a bare ID needs a fresh review.
+
+Responses use Python templates populated from verified structured values. There is no independent model reading the final prose. A missed phrase can still lead to a missed constraint. A malformed response after an already committed write cannot undo the write. Genie directs the user to inspect cart and order history and avoids retrying placement automatically.
+
 ## PostgreSQL state
 
 | Table | Keys and responsibility |
@@ -30,7 +45,7 @@ The conversation controller owns the eight actions. The optional Agents SDK sees
 | dishes | Original dish ID and restaurant foreign key. Price, spice, prep, diet and listed allergens stay on one row. Names may repeat. |
 | users | UUID string, optional unique username and Argon2 password hash, JSON profile, monotonic version |
 | carts | One row per user. JSON object keyed by dish ID with quantities and request constraints |
-| conversations | One row per user containing pending offer, approval ID, proposal or latest order reference |
+| conversations | One row per user containing search context, offer, approval snapshot and stage, proposal or latest order reference |
 | previews | Random opaque ID, user, version, immutable summary, expiry and approval stage |
 | orders | UUID string, unique user/version pair, order snapshot, placement and optional cancellation timestamps |
 
