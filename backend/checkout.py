@@ -11,6 +11,8 @@ from backend.cart import Cart, Empty, entries, save, snapshot
 from backend.db import orders, previews
 from backend.service import operation
 
+SECOND_APPROVAL_ABOVE = 2000
+
 
 def now():
     return datetime.now(UTC)
@@ -44,7 +46,7 @@ def current(conn, user):
     return Summary(
         **cart.model_dump(),
         destination=f"{address}, {user.profile['city']}",
-        needs_second_approval=cart.total > 2000,
+        needs_second_approval=cart.total > SECOND_APPROVAL_ABOVE,
     )
 
 

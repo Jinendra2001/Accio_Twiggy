@@ -190,3 +190,52 @@ def test_decline_invalidates_offer(db, chat):
     assert send("no")["kind"] == "decline"
     assert send("Choose " + key)["kind"] == "clarify"
     assert not call(uid, "view_cart").items
+
+
+@pytest.mark.parametrize(
+    "tool,field,value",
+    [
+        ("add_to_cart", "total", 1),
+        ("preview_order", "eta_minutes", 999),
+        ("preview_order", "needs_second_approval", True),
+        ("place_order", "destination", "Unexpected address"),
+        ("place_order", "status", "REJECTED"),
+        ("track_order", "order_id", "unrelated-order"),
+    ],
+)
+def test_unverified_facts_never_reach_chat(db, chat, monkeypatch, tool, field, value):
+    from backend import genie
+
+    uid, send = chat
+    original = genie.call
+
+    async def inconsistent(session, name, **args):
+        result = await original(session, name, **args)
+        if name == tool:
+            result[field] = value
+        return result
+
+    monkeypatch.setattr(genie, "call", inconsistent)
+    result = send("Order two chole bhature from R041 under ₹500")
+    if tool in ("place_order", "track_order"):
+        assert result["preview"]["total"] == 456
+        assert "confirmation_id" not in result["preview"]
+        result = send("yes")
+    if tool == "track_order":
+        assert result["order"]["status"] == "PLACED"
+        result = send("track order")
+    assert result["kind"] == "blocked" and "verify" in result["text"]
+    assert not {"order", "preview", "cart"}.intersection(result)
+    assert send("yes")["kind"] == "clarify"
+    # A bad response after a successful write cannot roll that write back or trigger a retry.
+    assert count(db, uid) == int(tool in ("place_order", "track_order"))
+
+
+def test_distinct_second_approval_places_once(db, chat):
+    uid, send = chat
+    assert send("Order nine chole bhature from R041 under ₹2100")["preview"]["total"] == 2052
+    second = send("yes")
+    assert second["kind"] == "second" and "confirmation_id" not in second["preview"]
+    assert count(db, uid) == 0
+    assert send("yes")["order"]["total"] == 2052
+    assert send("yes")["kind"] == "clarify" and count(db, uid) == 1

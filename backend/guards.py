@@ -1,5 +1,6 @@
 """Check the meaning of typed tool results before the next decision or reply."""
 
+from backend.checkout import SECOND_APPROVAL_ABOVE, Summary
 from backend.client import ToolError
 from backend.search import Item, Search, conflict
 
@@ -67,3 +68,44 @@ def check_edit(before, after, params):
         expected.pop(key)
     require(after["version"] == before["version"] + 1)
     require(expected == {line["id"]: line["quantity"] for line in after["items"]})
+
+
+def check_summary(result):
+    check_cart(result)
+    require(result["items"] and result["restaurant_name"] and result["destination"])
+    require(result["needs_second_approval"] == (result["total"] > SECOND_APPROVAL_ABOVE))
+
+
+def pending_preview(result, cart):
+    check_summary(result)
+    if cart is not None:
+        require(all(result[key] == value for key, value in cart.items()))
+    require(result["confirmation_id"])
+    return {
+        "id": result.pop("confirmation_id"),
+        "snapshot": {key: result[key] for key in Summary.model_fields},
+        "second": False,
+    }
+
+
+def check_receipt(result, pending):
+    check_summary(result)
+    require({key: result[key] for key in Summary.model_fields} == pending["snapshot"])
+    if result["needs_second_approval"] and not pending["second"]:
+        require(result["status"] == "SECOND_CONFIRMATION_REQUIRED" and not result["order_id"])
+        require(result["confirmation_id"] and result["confirmation_id"] != pending["id"])
+    else:
+        require(
+            result["status"] == "PLACED" and result["order_id"] and not result["confirmation_id"]
+        )
+
+
+def check_tracking(result, requested_id, *, cancel):
+    check_summary(result)
+    require(result["order_id"] == requested_id)
+    status = result["status"]
+    require(
+        status in {"PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"}
+    )
+    require(not cancel or status == "CANCELLED")
+    require(result["can_cancel"] == (status in {"PLACED", "ACCEPTED", "PREPARING"}))

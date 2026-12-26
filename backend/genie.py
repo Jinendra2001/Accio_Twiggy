@@ -2,7 +2,16 @@
 
 from backend import model
 from backend.client import ToolError, call
-from backend.guards import Unverified, check_cart, check_edit, check_search, require
+from backend.guards import (
+    Unverified,
+    check_cart,
+    check_edit,
+    check_receipt,
+    check_search,
+    check_tracking,
+    pending_preview,
+    require,
+)
 from backend.interpret import interpret
 from backend.search import Constraints
 
@@ -106,6 +115,8 @@ class Genie:
             check_search(result, params)
         if name == "get_menu":
             require(result["restaurant_id"] == params["restaurant_id"] and result["is_open"])
+        if name in ("track_order", "cancel_order"):
+            check_tracking(result, params["order_id"], cancel=name == "cancel_order")
         if name in ("view_cart", "add_to_cart"):
             check_cart(result, allow_conflicts=name == "view_cart" or params.get("quantity") == 0)
             if name == "add_to_cart":
@@ -115,7 +126,7 @@ class Genie:
 
     async def preview(self):
         result = await self.tool("preview_order")
-        self.state["confirmation"] = result.pop("confirmation_id")
+        self.state["confirmation"] = pending_preview(result, self.cart)
         extra = " This total needs two approvals." if result["needs_second_approval"] else ""
         return message(
             "confirm",
@@ -149,14 +160,20 @@ class Genie:
                 if cart["version"] != proposal["version"]:
                     return message("clarify", "Your cart changed. What should I look for now?")
                 return await self.search("", proposal["filters"], False, proposal.get("replace"))
-            if not old:
+            # Older chats stored a bare token and cannot verify the receipt against a preview.
+            if not isinstance(old, dict) or not old.get("snapshot"):
                 return message(
                     "clarify", "There’s no current preview. Would you like to review your cart?"
                 )
-            self.approval = old
-            placed = await self.tool("place_order", confirmation_id=old)
+            self.approval = old["id"]
+            placed = await self.tool("place_order", confirmation_id=old["id"])
+            check_receipt(placed, old)
             if placed["status"] == "SECOND_CONFIRMATION_REQUIRED":
-                self.state["confirmation"] = placed.pop("confirmation_id")
+                self.state["confirmation"] = {
+                    **old,
+                    "id": placed.pop("confirmation_id"),
+                    "second": True,
+                }
                 return message(
                     "second",
                     f"₹{placed['total']} exceeds ₹2,000. Please confirm once more to place the order.",
