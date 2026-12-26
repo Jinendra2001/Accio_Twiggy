@@ -1,0 +1,60 @@
+name: Genie validation
+
+on:
+  push:
+    branches: [feature/genie-validation]
+    paths:
+      - backend/**
+      - tests/**
+      - migrations/**
+      - evals/*.py
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/genie-validation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      DATABASE_URL: postgresql:///twiggy
+      TEST_DATABASE_URL: postgresql:///twiggy_test
+      TWIGGY_ZIP: /tmp/twiggy-v1.zip
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install locked Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/installer"
+          "$RUNNER_TEMP/installer/bin/pip" install uv==0.14.0
+          "$RUNNER_TEMP/installer/bin/uv" sync --locked --python 3.12
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Verify the original v1 archive
+        run: |
+          curl --fail --silent --show-error --retry 2 --max-time 30 \
+            https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip -o "$TWIGGY_ZIP"
+          echo "c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f  $TWIGGY_ZIP" | sha256sum -c -
+      - name: Prepare disposable databases on the runner
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createuser --createdb "$USER"
+          createdb twiggy
+          createdb twiggy_test
+          echo "JWT_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
+      - name: Check migrations, guardrails and MCP
+        run: |
+          alembic upgrade head
+          sh scripts/local.sh check
+      - name: Evaluate all supplied intents on loopback
+        run: |
+          python -m backend.seed "$TWIGGY_ZIP"
+          uvicorn backend.api:app --host 127.0.0.1 --port 8000 --no-access-log &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/health
+          python -m evals.run --archive "$TWIGGY_ZIP" --output "$RUNNER_TEMP/results.json"
