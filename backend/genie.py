@@ -277,7 +277,11 @@ class Genie:
         filters = plan.params
         if prior.get("version") == cart["version"]:
             old_filters = prior["filters"]
-            if any(k in filters for k in ("query", "cuisine", "restaurant_id", "restaurant_name")):
+            # A new order can leave a failed restaurant search. Short follow-ups
+            # like "also no soy" still narrow the same menu and quantity.
+            if plan.auto or any(
+                k in filters for k in ("query", "cuisine", "restaurant_id", "restaurant_name")
+            ):
                 old_filters = {
                     k: v for k, v in old_filters.items() if k in Constraints.model_fields
                 }

@@ -194,6 +194,15 @@ def test_decline_invalidates_offer(db, chat):
     assert not call(uid, "view_cart").items
 
 
+def test_new_order_after_unavailable_restaurant_keeps_exclusions(db, chat):
+    uid, send = chat
+    assert send("Order from Spice House 7, no peanuts")["kind"] == "unavailable"
+    result = send("Order something mild under ₹300")
+    assert result["kind"] == "confirm"
+    line = call(uid, "view_cart").items[0]
+    assert line.spice_level <= 2 and line.price < 300 and "peanut" in line.rules.allergens
+
+
 @pytest.mark.parametrize(
     "tool,field,value",
     [
