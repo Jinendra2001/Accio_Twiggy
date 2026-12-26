@@ -25,6 +25,7 @@ class Edit(Constraints):
 
 class Line(Item):
     quantity: int
+    rules: Constraints = Field(default_factory=Constraints)
 
 
 class Cart(BaseModel):
@@ -83,7 +84,7 @@ def snapshot(conn, user, items, *, strict=True):
         item = option(d, km, p, rules, qty)
         if item.reason:
             cart.conflicts.append(f"{d.id} conflicts with {item.reason}")
-        cart.items.append(Line(**item.model_dump(), quantity=qty))
+        cart.items.append(Line(**item.model_dump(), quantity=qty, rules=rules))
         cart.total += item.line_total
         cart.eta_minutes = max(cart.eta_minutes, item.eta_minutes)
     if any(cap is not None and cart.total > cap for cap in caps):
@@ -132,10 +133,9 @@ def add_to_cart(conn, user, args: Edit) -> Cart:
             if "max_price" not in args.model_fields_set:
                 rules.max_price = old.max_price
             rules.veg_only = old.veg_only or rules.veg_only
-            if not replaced:
-                for field in ("max_eta_minutes", "max_prep_minutes", "min_spice", "max_spice"):
-                    if field not in args.model_fields_set:
-                        setattr(rules, field, getattr(old, field))
+            for field in ("max_eta_minutes", "max_prep_minutes", "min_spice", "max_spice"):
+                if field not in args.model_fields_set:
+                    setattr(rules, field, getattr(old, field))
         if count > 100:
             raise HTTPException(422, "At most 100 per dish")
         items[key] = {"quantity": count, "rules": rules.model_dump()}

@@ -68,6 +68,16 @@ def test_request_exclusions(db):
         call(uid, "add_to_cart", dish_id="D1007", allergens=["gluten"])
 
 
+def test_swap_preserves_spice_limit_until_revised(db):
+    uid = identity()
+    original = call(uid, "add_to_cart", dish_id="D1001", max_spice=1)
+    change = {"action": "swap", "replace_dish_id": "D1001", "dish_id": "D1007"}
+    with pytest.raises(HTTPException):
+        call(uid, "add_to_cart", **change)
+    assert call(uid, "view_cart") == original
+    assert call(uid, "add_to_cart", max_spice=3, **change).items[0].id == "D1007"
+
+
 def test_limits_cover_whole_cart(db):
     u = identity()
     call(u, "add_to_cart", dish_id="D1016", max_price=400)
