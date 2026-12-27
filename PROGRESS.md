@@ -1,8 +1,8 @@
 # Twiggy Genie progress
 
 **Snapshot · 27 December 2026, IST**
-**Current phase · Guardrails merged to main. The Vercel package passed local checks.**
-**Next task · Complete Vercel account authorization, provision production storage and verify the public origin before submission.**
+**Current phase · [Twiggy Genie](https://twiggy-genie-jinendra.vercel.app/) is live. Hosted build `0f0e6cd` passed the public checks.**
+**Next task · Review repository contents and obtain the owner's authorization for public visibility before submission.**
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT_SPEC.md](PROJECT_SPEC.md) before working. This file records observed progress and the next action. Update it at the end of each implementation session.
 
@@ -16,7 +16,8 @@ Read [AGENTS.md](AGENTS.md) and [PROJECT_SPEC.md](PROJECT_SPEC.md) before workin
 - [x] Chose a local-first development plan and a later free-tier Vercel and Neon deployment target.
 - [x] Initialize the local application, run migrations, seed the database and collect test evidence.
 - [x] Verify the local app and record the [local report](docs/LOCAL_REPORT.md).
-- [ ] Validate the hosted version, submit and complete the walkthrough.
+- [x] Validate the hosted version with the production database, external MCP client, browsers and original sample intents.
+- [ ] Submit and complete the walkthrough.
 
 The active VS Code checkout now has project-local Python 3.12.16, uv, Node 22.24, npm and PostgreSQL 16.2. Development uses a private Unix socket and separate databases for the app and tests. The local runtime, database files, downloaded archives, browser binaries and credentials are ignored by Git. Run `sh scripts/local.sh run` if the server is stopped.
 
@@ -46,7 +47,8 @@ The original 24 December backend target slipped. Prioritize a complete authentic
 - [x] **2 · Identity and search.** Sign up, log in, save profile and create fresh users via `POST /api/eval/token`. Verify two-user isolation, the four diets, city-only ETA fallback, closed restaurants, price, rating and listed allergens. Prove R019 cannot combine two rows into a false match.
 - [x] **3 · Checkout and lifecycle.** Test add, change, remove, swap, preview, explicit approval, extra approval above ₹2,000, tracking and cancellation. Verify stale, expired, wrong-user and reused previews. Race two previews against one cart version and verify one stored order.
 - [x] **4 · Local MCP.** Test authenticated Streamable HTTP at `/mcp` using Inspector. Check all eight tool names and schemas, a complete order and rejected direct calls. Confirm persistence across a restart.
-- [ ] **Early hosting check, when authorized.** Verify a public test token and real Inspector call against the exact production paths before relying on Vercel. Check idle startup, streaming, storage and free quotas. Continue local development independently.
+- [x] Verify a public test token, Inspector call, cold function startup, streaming and deployed storage.
+- [ ] Check long-idle resume and monitor free quotas during judging.
 
 ### 25–26 December · End-to-end product
 
@@ -57,8 +59,8 @@ The original 24 December backend target slipped. Prioritize a complete authentic
 
 ### 26 December · Verification and release
 
-- [ ] **9 · Production verification.** Ensure local and deployed versions match. Check the public URL in incognito, get a fresh token, run Inspector, stream a response and place, track and cancel test orders. Verify no unauthorized order occurs through direct calls.
-- [ ] Run the final evaluation on the candidate build. Save the release commit, command, environment, actual metrics, limitations and any unresolved failures. Review cold starts and available model quota.
+- [x] **9 · Production verification.** Matched release files to Git. Used fresh browser contexts without Vercel credentials. Verified tokens, Inspector, streaming, order placement, tracking, cancellation and unauthorized attempts.
+- [x] Run the hosted evaluation and record the build, commands, metrics, cold starts and limitations. Model calls are disabled.
 - [ ] Complete `README.md`, `ARCHITECTURE.md`, `.env.example`, test access instructions, diagram, data model, trade-offs and AI usage log. Verify public repo access, meaningful commit history and secret hygiene.
 - [ ] Prepare three lines under 600 characters backed by observed results. Confirm the production link and public repo before submission. Links lock on submission. Keep hosting available through 31 January 2027.
 
@@ -80,6 +82,16 @@ The original 24 December backend target slipped. Prioritize a complete authentic
 ## Session records
 
 Append one dated entry per work session. Keep the latest next task and blockers at the top.
+
+### 27 December · Public release and verification
+
+- Deployed [the app](https://twiggy-genie-jinendra.vercel.app/) from a clean, standalone source export with `vercel deploy --prod`. Compared all 36 upload files to `0f0e6cd`. The local Git author email did not match the Vercel account. The release uses the owner's CLI login. Git-based deployment is not connected.
+- Provisioned Neon Free in Singapore on Vercel Hobby. The Mac could not resolve the database hosts. In a separate Vercel build with `--skip-domain`, confirmed the direct Neon connection, an empty database and the official ZIP checksum. Ran Alembic to `343d23090790` and the seed function once. Verified 120 restaurants, 3,000 dishes and zero users before testing. The served build excludes the importer script, migrations, tests, environment files and ZIP.
+- The first Chrome desktop checkout timed out after five seconds on the Pune order turn. The initial evaluation spanned the region change and had a protocol error on case 8 and a read timeout on case 21. Vercel logged a median 1,889 ms across 39 chat invocations in Mumbai. After moving the API alongside Neon, a separate sample of 82 chat invocations in Singapore had a median of 385.5 ms. These samples include different traffic. The longest observed cold invocation in the second sample was 2,106 ms.
+- Set `PUBLIC_ORIGIN=https://twiggy-genie-jinendra.vercel.app`. Ran `python -m evals.smoke "$PUBLIC_ORIGIN"` successfully. Two isolated identities exercised all eight authenticated tools, ₹456 preview, stale consent, cross-user rejection, replay protection, placement, tracking and cancellation. Inspector CLI 2.20.0 passed `tools/list` and `tools/call` for `view_cart`.
+- Ran `WEB_URL="$PUBLIC_ORIGIN" BROWSER_ENGINE=chrome sh scripts/local.sh browser --workers=1` and repeated with `webkit`. All 12 passed at desktop and phone widths with unchanged timeouts.
+- Ran `python -m evals.run --url "$PUBLIC_ORIGIN" --output local-data/singapore-results.json` and saved the [report](evals/results/vercel-v1.json). The fresh run passed 40/40 behaviors, 32/40 with all expectations exercised, zero detected violations or errors, 2.075 mean tool calls, 523.3 ms mean, 503 ms median, 725 ms P95 and $0 model cost. Cases 8 and 21 passed. The eight unavailable targets remain in the denominator.
+- Public access applies to the app. The repository is private and the contest entry is unsubmitted. No paid model was enabled. Review public-release permissions, rate limits and service usage before wider sharing.
 
 ### 27 December · Merge and deployment preparation
 

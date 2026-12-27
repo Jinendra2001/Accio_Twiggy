@@ -2,7 +2,9 @@
 
 A food-ordering assistant with a PostgreSQL cart shared between a streaming web chat and an authenticated MCP server. Try an order in chat, edit it in MCP Inspector, then try to use the earlier confirmation. The stale approval fails.
 
-**Verified locally and on GitHub Actions on 27 December 2026** · [Run the app](http://127.0.0.1:8000/) · [API reference](http://127.0.0.1:8000/docs) · [Cloud run](https://github.com/Jinendra2001/Accio_Twiggy/actions/runs/52066882496) · [Architecture](ARCHITECTURE.md) · [AI work log](AI_WORK_LOG.md)
+**[Open Twiggy Genie](https://twiggy-genie-jinendra.vercel.app/)** · [API reference](https://twiggy-genie-jinendra.vercel.app/docs) · [Connect MCP](#mcp-connection) · [Hosted results](evals/results/vercel-v1.json) · [Architecture](ARCHITECTURE.md) · [AI work log](AI_WORK_LOG.md)
+
+Guest access is built in. Use a fictional address. The demo uses a rule-based interpreter, the supplied catalog and simulated orders. No payment or real delivery takes place.
 
 ![Genie’s local chat and cart](docs/images/home-desktop.png)
 
@@ -64,7 +66,7 @@ MCP validates tool arguments before dispatch. Genie checks each returned dish ag
 
 ## Vercel release
 
-Deploy from the root. The [Vercel configuration](vercel.json) builds React, copies the bundle into `public/` and serves FastAPI from `backend.api:app`. The browser can use the same origin for `/api/*` and `/mcp`. Production requires a separate PostgreSQL database and signing secret.
+The [Vercel configuration](vercel.json) builds React, copies the bundle into `public/` and serves FastAPI from `backend.api:app`. The API and Neon database run in Singapore. The live release was deployed manually via the Vercel CLI. Pushing to GitHub alone does not update the site.
 
 1. Link the root to your Vercel project. Connect a fresh Neon database and set the pooled `DATABASE_URL` in production. Generate an independent `JWT_SECRET` and store it as a sensitive variable. Keep local test settings out of production.
 2. In a trusted shell with the direct Neon connection in `DATABASE_URL`, run `uv run alembic upgrade head` and `uv run python -m backend.seed "$TWIGGY_ZIP"` once. Verify that 120 restaurants and 3,000 dishes were committed. Startup never migrates or seeds the database.
@@ -73,10 +75,10 @@ Deploy from the root. The [Vercel configuration](vercel.json) builds React, copi
 
 ## MCP connection
 
-Create an isolated test identity. Every successful call returns a new `{"token":"..."}`. The shell example keeps the token in a variable.
+Use `https://twiggy-genie-jinendra.vercel.app/mcp` with Streamable HTTP. Create an isolated test identity via `POST /api/eval/token`. Every successful call returns a fresh `{"token":"..."}`. For a local run, change `BASE` to `http://127.0.0.1:8000`.
 
 ```sh
-BASE=http://127.0.0.1:8000
+BASE=https://twiggy-genie-jinendra.vercel.app
 TOKEN=$(curl -fsS "$BASE/api/eval/token" -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":[],"city":"Pune","budget":2100}' \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
@@ -100,6 +102,25 @@ In MCP Inspector use **Streamable HTTP**, the exact path `/mcp`, and the same be
 Each operation also accepts JSON at `POST /api/tools/{name}`. For signup use `POST /api/signup` with username, password (8+ characters) and a nested profile. Login accepts the two credentials. Use `GET` or `PUT /api/profile` for a complete profile, `GET /api/orders` for history and `POST /api/chat` with `{"message":"..."}` for streamed events. View typed HTTP schemas at `/docs`.
 
 ## Verification and measurements
+
+### Hosted evaluation · 27 December 2026
+
+Build `0f0e6cd` ran on Vercel Hobby with Neon Free. The [40 original cases](evals/results/vercel-v1.json) cover 13 distinct request texts. We checked streamed tool events, saved carts and orders against the v1 data.
+
+| Public HTTPS run | Result |
+|---|---:|
+| First-turn behavior checks passed | 40/40 |
+| All supplied expectations exercised and passed | 32/40 |
+| Detected constraint violations / request errors | 0 / 0 |
+| Mean tool calls per turn | 2.075 |
+| Chat latency, mean / median / P95 | 523.3 / 503 / 725 ms |
+| Model cost | $0 |
+
+Eight requests had unavailable targets in the selected city. The responses passed the unavailability checks, but at least one supplied expectation could not be exercised in each case. Latency includes the full chat stream and excludes account setup and verification queries. The `local` mode in the report means rule-based interpretation running on Vercel.
+
+The public smoke test used two accounts and all eight MCP tools. Inspector also listed the tools and read an authenticated cart. All 12 browser checks passed across Chrome and WebKit at desktop and phone widths. See [progress](PROGRESS.md) for the earlier timeout and the region change.
+
+### Local checks
 
 ```sh
 sh scripts/local.sh check
@@ -132,5 +153,5 @@ The Mac also passed 83 backend tests and 12 browser checks covering three journe
 - One restaurant per cart and integer menu prices. Explicit profile ceilings stay binding until edited. Allergen coverage is limited to supplied tags. There are no ingredient lists.
 - Delivery estimates use distance and prep. A typed address alone supplies a label. Use coordinates for precise location input. Otherwise, the simulation uses mean restaurant coordinates in the city and 20 km/h.
 - Status advances on an accelerated two-minute clock. Tracking polls every four seconds while an order is active. All orders and payments are simulated.
-- Speech, group orders and weather recommendations are outside this local build. The model integration has a simulated provider test. A hosted provider, public app, public repository, quota limits and hidden evaluator tasks remain unverified.
-- Before public exposure, configure the hosted origin, TLS, abuse limits on signup/token/chat and provider spending controls. Verify a cold start, database persistence and Inspector access. [Release checklist](PROGRESS.md)
+- Speech, group orders and weather recommendations are outside this build. The optional model integration has a simulated provider test. Live inference and hidden evaluator tasks remain unverified.
+- This demo has no application-level rate limits. Review usage and add abuse controls before wider distribution. Keep provider spending disabled until a budget is approved. [Release checklist](PROGRESS.md)

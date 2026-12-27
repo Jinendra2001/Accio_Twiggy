@@ -33,3 +33,7 @@ A WebKit regression caught a new order still constrained to a previously unavail
 ## 27 December 2026 · Release preparation
 
 At the candidate's request, Codex revalidated and fast-forwarded main. It added the Vercel configuration and an in-process HTTP option to avoid function-to-function calls while keeping authenticated MCP protocol handling. The new smoke check covers two accounts, eight tools, stale approval after a second client edits the cart, proof reuse and simulated cancellation. The package passed 86 backend tests, 12 browser tests and all 40 local behavior cases. A live model was not used. See [progress](PROGRESS.md) for the distinction between local checks and a public release.
+
+## 27 December 2026 · Public release
+
+The candidate signed into Vercel and requested deployment. Codex configured Vercel Hobby and Neon Free, verified the empty database and loaded the checksum-verified v1 catalog. The Chrome desktop test timed out waiting for an edited order. Codex moved the API to the database region and repeated the unchanged tests. Both browser engines passed at both widths. The [public run](evals/results/vercel-v1.json) used the rule-based interpreter. The optional model, hidden evaluation and candidate walkthrough remain untested.

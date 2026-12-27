@@ -61,6 +61,8 @@ Small bounded carts make JSONB practical. This keeps reads and edits simple. Dat
 
 ## Serving the app on Vercel
 
+The [public app](https://twiggy-genie-jinendra.vercel.app/) uses one HTTPS origin for the React client, API and MCP. The Vercel function runs in Singapore (`sin1`) alongside Neon Free PostgreSQL. Each chat turn can make several database round trips across multiple tools. Keeping those calls in one region reduced the time spent waiting for the database. The application uses a pooled connection. Initial migrations and catalog import used the direct connection on the empty database.
+
 Vercel builds the React bundle and serves the frontend alongside the FastAPI entry point. FastAPI lifespan starts the stateless MCP session manager. With `VERCEL=1` and no explicit `MCP_URL`, the SDK uses HTTPX's ASGI transport to send the user's signed requests to the same `/mcp` route in the current instance. This avoids a second function invocation and keeps the normal MCP schemas, authorization and tool checks. External clients use the public HTTPS endpoint. The local server normally uses a network connection to loopback.
 
 The Vercel build excludes local databases, environment files, tests and the sample archive. Migration and seeding are separate operations. Test the public HTTPS origin with `python -m evals.smoke` after each release. Concurrent edits and placements serialize in PostgreSQL. Conversation turns should be sent sequentially per account. Simultaneous chat tabs can overwrite conversational context, while checkout still enforces the current cart version.
