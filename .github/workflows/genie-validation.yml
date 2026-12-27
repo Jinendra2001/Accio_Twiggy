@@ -2,9 +2,13 @@ name: Genie validation
 
 on:
   push:
-    branches: [feature/genie-validation]
+    branches: [main, feature/genie-validation]
     paths:
       - backend/**
+      - frontend/**
+      - scripts/local.sh
+      - vercel.json
+      - .vercelignore
       - tests/**
       - migrations/**
       - evals/*.py
@@ -28,6 +32,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - name: Build the frontend as configured for Vercel
+        run: |
+          node -p 'require("./vercel.json").buildCommand' | bash -e
+          test -f public/index.html
       - name: Install locked Python dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/installer"
@@ -50,11 +61,12 @@ jobs:
         run: |
           alembic upgrade head
           sh scripts/local.sh check
-      - name: Evaluate all supplied intents on loopback
+      - name: Check the hosted transport and evaluate the supplied intents on loopback
         run: |
           python -m backend.seed "$TWIGGY_ZIP"
-          uvicorn backend.api:app --host 127.0.0.1 --port 8000 --no-access-log &
+          VERCEL=1 uvicorn backend.api:app --host 127.0.0.1 --port 8000 --no-access-log &
           server=$!
           trap 'kill "$server"' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/health
+          python -m evals.smoke http://127.0.0.1:8000
           python -m evals.run --archive "$TWIGGY_ZIP" --output "$RUNNER_TEMP/results.json"
