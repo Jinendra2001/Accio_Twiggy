@@ -2,6 +2,19 @@ import httpx
 import pytest
 
 
+@pytest.mark.parametrize(
+    "vercel, remote, internal",
+    [("1", "", True), ("1", "https://example.org/mcp", False), ("0", "", False)],
+)
+async def test_mcp_transport_selection(monkeypatch, vercel, remote, internal):
+    from backend.api import app
+
+    monkeypatch.setenv("VERCEL", vercel)
+    monkeypatch.setenv("MCP_URL", remote)
+    async with app.router.lifespan_context(app):
+        assert isinstance(app.state.mcp_transport, httpx.ASGITransport) is internal
+
+
 async def test_mcp_rejects_bad_arguments_before_dispatch(monkeypatch):
     from unittest.mock import Mock
 

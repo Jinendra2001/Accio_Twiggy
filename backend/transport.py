@@ -4,6 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from functools import lru_cache
 
+import httpx
 from fastapi import HTTPException
 from mcp import types
 from mcp.server.lowlevel import Server
@@ -58,6 +59,13 @@ async def call_tool(name, arguments):
 async def lifespan(app):
     manager = StreamableHTTPSessionManager(app=server, stateless=True, json_response=True)
     app.state.mcp = manager
+    # Avoid a second public function invocation for the same app. The SDK still
+    # sends authenticated Streamable HTTP requests to our actual /mcp route.
+    app.state.mcp_transport = (
+        httpx.ASGITransport(app=app)
+        if os.getenv("VERCEL") == "1" and not os.getenv("MCP_URL")
+        else None
+    )
     async with manager.run():
         yield
 

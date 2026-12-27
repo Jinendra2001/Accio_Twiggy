@@ -75,9 +75,7 @@ async def chat(
 ):
     token = credentials.credentials
     return StreamingResponse(
-        stream(
-            token, decode(token), turn.message, getattr(request.app.state, "test_transport", None)
-        ),
+        stream(token, decode(token), turn.message, request.app.state.mcp_transport),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

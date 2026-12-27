@@ -1,6 +1,5 @@
 import json
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,7 +12,8 @@ def chat(db, monkeypatch):
     from backend.api import app
     from backend.auth import token_for
 
-    monkeypatch.setattr(app.state, "test_transport", httpx.ASGITransport(app=app), raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("MCP_URL", raising=False)
     uid = identity()
     with TestClient(app) as client:
         client.headers["Authorization"] = "Bearer " + token_for(uid).token

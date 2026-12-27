@@ -13,7 +13,7 @@ class ToolError(Exception):
 @asynccontextmanager
 async def connect(token: str, url: str | None = None, transport=None):
     """Always use Streamable HTTP, including the in-process ASGI test transport."""
-    endpoint = url or os.getenv("MCP_URL", "http://127.0.0.1:8000/mcp")
+    endpoint = url or os.getenv("MCP_URL") or "http://127.0.0.1:8000/mcp"
     async with (
         httpx.AsyncClient(
             headers={"Authorization": "Bearer " + token},
