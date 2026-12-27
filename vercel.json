@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "buildCommand": "npm --prefix frontend ci --include=dev --no-audit --no-fund && npm --prefix frontend run build && mkdir -p public && cp -R frontend/dist/. public/",
+  "regions": ["bom1"],
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [{"key": "Cache-Control", "value": "private, no-store"}]
+    },
+    {
+      "source": "/mcp",
+      "headers": [{"key": "Cache-Control", "value": "private, no-store"}]
+    }
+  ]
+}
