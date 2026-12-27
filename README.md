@@ -2,7 +2,7 @@
 
 A food-ordering assistant with a PostgreSQL cart shared between a streaming web chat and an authenticated MCP server. Try an order in chat, edit it in MCP Inspector, then try to use the earlier confirmation. The stale approval fails.
 
-**Verified locally and on GitHub Actions on 26 December 2026** · [Run the app](http://127.0.0.1:8000/) · [API reference](http://127.0.0.1:8000/docs) · [Cloud run](https://github.com/Jinendra2001/Accio_Twiggy/actions/runs/51940074616) · [Architecture](ARCHITECTURE.md) · [AI work log](AI_WORK_LOG.md)
+**Verified locally and on GitHub Actions on 27 December 2026** · [Run the app](http://127.0.0.1:8000/) · [API reference](http://127.0.0.1:8000/docs) · [Cloud run](https://github.com/Jinendra2001/Accio_Twiggy/actions/runs/52066882496) · [Architecture](ARCHITECTURE.md) · [AI work log](AI_WORK_LOG.md)
 
 ![Genie’s local chat and cart](docs/images/home-desktop.png)
 
@@ -52,7 +52,7 @@ The seed command validates the two JSON catalogs and commits upserts atomically.
 |---|---|
 | `DATABASE_URL`, `TEST_DATABASE_URL` | PostgreSQL connection strings. Use a pooled application URL for concurrent hosted requests and a suitable direct connection for migrations. |
 | `JWT_SECRET` | Required random signing secret, at least 32 characters. Tokens last 24 hours. |
-| `MCP_URL` | Genie’s trusted server-side target, default `http://127.0.0.1:8000/mcp`. Set the exact HTTPS endpoint for hosted use. |
+| `MCP_URL` | Leave unset on Vercel to use the same authenticated MCP endpoint in process. Local development defaults to `http://127.0.0.1:8000/mcp`. Override only for a trusted external MCP host. |
 | `PUBLIC_ORIGIN` | Additional allowed browser origin for MCP requests, including scheme, without a trailing slash. |
 | `OPENAI_API_KEY`, `GENIE_MODEL` | Set both to opt into the Agents SDK search planner. Choose a model supporting function calling. Provider usage may cost money. |
 | `OPENAI_BASE_URL` | Optional trusted Chat Completions endpoint. Leave unset for the SDK default. |
@@ -61,6 +61,15 @@ The seed command validates the two JSON catalogs and commits upserts atomically.
 Local mode parses common food terms, constraints and a small set of English and Hinglish edits. The optional model can call read-only search. The orchestrator makes authenticated MCP calls for state changes. Cart validation and checkout consent run in code for both modes. Chat labels local fallback if provider discovery fails. A provider receives the user’s search message when enabled. The application does not forward credentials, raw catalog descriptions or internal approvals to the model.
 
 MCP validates tool arguments before dispatch. Genie checks each returned dish against the captured request and verifies cart arithmetic, the approval stage and the receipt before reporting success. For example, choosing D1007 with a new gluten exclusion blocks the selection. See [what happens between calls](ARCHITECTURE.md#what-happens-between-calls).
+
+## Vercel release
+
+Deploy from the root. The [Vercel configuration](vercel.json) builds React, copies the bundle into `public/` and serves FastAPI from `backend.api:app`. The browser can use the same origin for `/api/*` and `/mcp`. Production requires a separate PostgreSQL database and signing secret.
+
+1. Link the root to your Vercel project. Connect a fresh Neon database and set the pooled `DATABASE_URL` in production. Generate an independent `JWT_SECRET` and store it as a sensitive variable. Keep local test settings out of production.
+2. In a trusted shell with the direct Neon connection in `DATABASE_URL`, run `uv run alembic upgrade head` and `uv run python -m backend.seed "$TWIGGY_ZIP"` once. Verify that 120 restaurants and 3,000 dishes were committed. Startup never migrates or seeds the database.
+3. Set `PUBLIC_ORIGIN` to the canonical HTTPS origin without a trailing slash. Leave `MCP_URL` unset for the integrated deployment. Run `vercel deploy --prod` from the linked root.
+4. Verify the actual public origin with `uv run python -m evals.smoke "$PUBLIC_ORIGIN"`. This creates two synthetic users, checks static assets, chat streaming, identity isolation and stale consent, then places and cancels one simulated order. It uses the official MCP client over the network.
 
 ## MCP connection
 

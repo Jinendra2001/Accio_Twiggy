@@ -1,8 +1,8 @@
 # Twiggy Genie progress
 
-**Snapshot · 26 December 2026, IST**
-**Current phase · Guardrails verified on the Mac and in Linux CI. Public release and live-model trials pending.**
-**Next task · Validate the optional search agent on novel requests with an authorized provider and explicit cost limits.**
+**Snapshot · 27 December 2026, IST**
+**Current phase · Guardrails merged to main. The Vercel package passed local checks.**
+**Next task · Complete Vercel account authorization, provision production storage and verify the public origin before submission.**
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT_SPEC.md](PROJECT_SPEC.md) before working. This file records observed progress and the next action. Update it at the end of each implementation session.
 
@@ -80,6 +80,13 @@ The original 24 December backend target slipped. Prioritize a complete authentic
 ## Session records
 
 Append one dated entry per work session. Keep the latest next task and blockers at the top.
+
+### 27 December · Merge and deployment preparation
+
+- Fetched both branches, verified nine commits ahead and none behind. Rebuilt the frontend and ran `sh scripts/local.sh check`, `sh scripts/local.sh eval --url http://127.0.0.1:8073 --output local-data/release-validation.json` and the Chrome and WebKit suites against the feature branch. All 83 backend and 12 browser tests passed. All 40 supplied behaviors passed with zero detected violations. Fast-forwarded main to `b3650c9` and confirmed the remote SHA.
+- Prepared the same-origin deployment with `backend.api:app`, the compiled frontend and an authenticated in-process HTTP transport for Genie on Vercel. Verified the exact build command in an isolated copy with a clean frontend install. Validated `vercel.json` against Vercel's published schema. The external route remains `/mcp`.
+- Ran `sh scripts/local.sh check` with 86 passing tests. Repeated the 40-intent evaluation with `VERCEL=1`, `GENIE_MODEL=''` and `MCP_URL=''` on loopback. All 40 passed with 32 fully exercised and eight unavailable targets. Mean latency was 229.8 ms, P95 was 294 ms and no violations were reported. Both browser engines passed all six tests each. The separate `python -m evals.smoke http://127.0.0.1:8073` check exercised all eight tools with two isolated users and one cancelled simulation. The public endpoint still needs this check.
+- Pushed the release setup and CI changes through `902f461` to main. [GitHub Actions run 2](https://github.com/Jinendra2001/Accio_Twiggy/actions/runs/52066882496) passed on this commit. The repository remains private. No contest submission or paid inference has been performed.
 
 ### 26 December · Agent and MCP validation
 
